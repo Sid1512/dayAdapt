@@ -1,5 +1,6 @@
 const express = require('express');
-const { randomBytes } = require('crypto');
+const { randomBytes, createHash } = require('crypto');
+const { getAdminClient } = require('../config/supabase');
 const { authMiddleware, allowDemo } = require('../middleware/auth');
 const { takeClaudeCall, tooManyClaudeCalls } = require('../middleware/claudeLimit');
 const { shiftDate } = require('../utils/wearCounts');
@@ -9,19 +10,27 @@ const { recommendOutfit } = require('../services/recommendationLLM');
 
 const router = express.Router();
 
-// The demo account's wardrobe never changes, so one recommendation per
-// date + occasion + area serves every visitor in that area and keeps
-// Claude calls bounded. Areas are whole degrees of lat/lon (~100 km).
+// One recommendation per date + occasion + area + wardrobe version serves
+// every demo visitor in that area and keeps Claude calls bounded. Areas are
+// whole degrees of lat/lon (~100 km).
 const DEMO_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const DEMO_CACHE_MAX = 500;
 const demoCache = new Map();
 const ACTIVITIES = new Set(['casual', 'work', 'gym', 'party']);
 
-function demoCacheKey(date, activity, lat, lon) {
+function demoCacheKey(date, activity, lat, lon, wardrobeSig) {
   const area = lat != null && lon != null && !Number.isNaN(lat) && !Number.isNaN(lon)
     ? `${Math.round(lat)},${Math.round(lon)}`
     : 'none';
-  return `${date}|${activity || 'casual'}|${area}`;
+  return `${date}|${activity || 'casual'}|${area}|${wardrobeSig}`;
+}
+
+// Reseeding reuses item ids, so a cached outfit would show new photos under old names.
+async function demoWardrobeSig(userId) {
+  const { data, error } = await getAdminClient()
+    .from('wardrobe_items').select('id,name').eq('user_id', userId).order('id');
+  if (error) throw error;
+  return createHash('sha1').update(JSON.stringify(data)).digest('base64url').slice(0, 12);
 }
 
 function getDemoCached(key) {
@@ -172,7 +181,9 @@ router.post('/', allowDemo, authMiddleware, async (req, res) => {
     const lat = location?.lat != null ? parseFloat(location.lat) : null;
     const lon = location?.lon != null ? parseFloat(location.lon) : null;
 
-    const cacheKey = req.isDemo ? demoCacheKey(dateOpt, activity, lat, lon) : null;
+    const cacheKey = req.isDemo
+      ? demoCacheKey(dateOpt, activity, lat, lon, await demoWardrobeSig(userId))
+      : null;
     if (cacheKey) {
       const cached = getDemoCached(cacheKey);
       if (cached) return res.json(cached);
