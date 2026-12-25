@@ -28,10 +28,10 @@ function demoCacheKey(date, activity, lat, lon, weather, wardrobeSig) {
   return `${date}|${activity || 'casual'}|${area}|${wx}|${wardrobeSig}`;
 }
 
-// Reseeding reuses item ids, so a cached outfit would show new photos under old names.
+// Any wardrobe edit (reseed, rename, retag) must skip outfits cached for the old wardrobe.
 async function demoWardrobeSig(userId) {
   const { data, error } = await getAdminClient()
-    .from('wardrobe_items').select('id,name').eq('user_id', userId).order('id');
+    .from('wardrobe_items').select('id,name,description,category,layer,tags').eq('user_id', userId).order('id');
   if (error) throw error;
   return createHash('sha1').update(JSON.stringify(data)).digest('base64url').slice(0, 12);
 }
