@@ -1,7 +1,8 @@
 /**
- * Generates a believable recent wear history for the demo account, so the
- * outfit history and insights pages always have data. The history ends
- * yesterday and is regenerated when it goes stale.
+ * Generates a minimal wear history for the demo account, so the outfit
+ * history and insights pages have data. Every log is over a week old: recent
+ * wears would hide the best outfits behind the weekly wear limit and Claude's
+ * "last worn" avoidance. Regenerated when it drifts out of place.
  *
  * Log ids are derived from the date, so generation is idempotent: two
  * visitors triggering it at the same time write the same rows.
@@ -11,7 +12,7 @@ const { getAdminClient } = require('../config/supabase');
 const { wearCounts, shiftDate: addDays } = require('../utils/wearCounts');
 
 const db = () => getAdminClient();
-const HISTORY_DAYS = 21;
+const LOG_DAYS_AGO = [9, 12, 16];
 
 function isoDate(d) {
   return d.toISOString().slice(0, 10);
@@ -53,7 +54,7 @@ function chooseActivity(dateStr, rand) {
   return r < 0.5 ? 'work' : r < 0.8 ? 'casual' : 'gym';
 }
 
-function buildLogs(items, endDate) {
+function buildLogs(items, today) {
   const tops = items.filter((it) => it.category === 'top');
   const inner = tops.filter((it) => it.layer !== 'outer');
   const outer = tops.filter((it) => it.layer === 'outer');
@@ -62,10 +63,9 @@ function buildLogs(items, endDate) {
   const accessories = items.filter((it) => it.category === 'accessory');
 
   const logs = [];
-  for (let i = HISTORY_DAYS - 1; i >= 0; i -= 1) {
-    const date = addDays(endDate, -i);
+  for (const daysAgo of LOG_DAYS_AGO) {
+    const date = addDays(today, -daysAgo);
     const rand = rngFor(date);
-    if (rand() < 0.15) continue; // some days go unlogged
     const activity = chooseActivity(date, rand);
     const outfit = [
       pick(inner, activity, rand),
@@ -81,7 +81,7 @@ function buildLogs(items, endDate) {
 }
 
 /**
- * Replace the demo account's wear logs with a fresh history ending yesterday
+ * Replace the demo account's wear logs with a fresh minimal history
  * (relative to `today`), and recompute every item's wear counters.
  */
 async function regenerateDemoHistory(userId, today = isoDate(new Date())) {
@@ -91,8 +91,7 @@ async function regenerateDemoHistory(userId, today = isoDate(new Date())) {
     .eq('user_id', userId);
   if (itemsErr) throw new Error(itemsErr.message);
 
-  const endDate = addDays(today, -1);
-  const logs = buildLogs(items || [], endDate);
+  const logs = buildLogs(items || [], today);
 
   const { error: delErr } = await db().from('wear_logs').delete().eq('user_id', userId);
   if (delErr) throw new Error(delErr.message);
@@ -125,7 +124,7 @@ async function regenerateDemoHistory(userId, today = isoDate(new Date())) {
   return { logs: logs.length, items: (items || []).length };
 }
 
-/** Regenerate only if the newest demo log is older than yesterday. */
+/** Regenerate only if the newest demo log isn't exactly where today's history puts it. */
 async function refreshDemoHistoryIfStale(userId, today = isoDate(new Date())) {
   const { data, error } = await db()
     .from('wear_logs')
@@ -135,7 +134,7 @@ async function refreshDemoHistoryIfStale(userId, today = isoDate(new Date())) {
     .limit(1);
   if (error) throw new Error(error.message);
   const newest = data?.[0]?.date ? String(data[0].date).slice(0, 10) : null;
-  if (newest && newest >= addDays(today, -1)) return null;
+  if (newest === addDays(today, -Math.min(...LOG_DAYS_AGO))) return null;
   return regenerateDemoHistory(userId, today);
 }
 

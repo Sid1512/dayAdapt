@@ -8,7 +8,7 @@
  *   npm run seed:demo                              # keep wardrobe, regenerate wear history
  *
  * --images and --copy-from replace the demo wardrobe. The wear history is
- * always regenerated to end yesterday.
+ * always regenerated (a few outfits, all over a week old).
  */
 
 const path = require('path');
