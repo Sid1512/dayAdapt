@@ -82,7 +82,7 @@ let d=''; process.stdin.on('data',c=>d+=c); process.stdin.on('end',()=>{
       name: di.name,
       description: di.description || '',
       category: di.category,
-      image_url: di.image_url,
+      layer: di.layer,
       tags: di.tags || {},
       confidence: di.confidence != null ? di.confidence : undefined
     };
@@ -95,10 +95,11 @@ let d=''; process.stdin.on('data',c=>d+=c); process.stdin.on('end',()=>{
     continue
   fi
 
+  # The photo is uploaded with the item (scan stores nothing)
   ADD_RESP=$(curl -s -w "\n%{http_code}" -X POST "$BASE/wardrobe/items" \
     -H "Authorization: Bearer $TOKEN" \
-    -H "Content-Type: application/json" \
-    -d @"$TMP_PAYLOAD")
+    -F "image=@$IMAGE_PATH" \
+    --form-string "item=$(cat "$TMP_PAYLOAD")")
   ADD_BODY=$(echo "$ADD_RESP" | sed '$d')
   ADD_CODE=$(echo "$ADD_RESP" | tail -1)
 

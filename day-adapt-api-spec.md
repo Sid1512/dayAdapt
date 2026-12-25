@@ -169,7 +169,7 @@ Send only fields being changed.
 
 ### `POST /wardrobe/scan`
 
-Upload a photo. Claude Vision auto-detects and tags the item.
+Send a photo. Claude Vision auto-detects and tags the item. Nothing is stored: the photo is uploaded only when the item is saved with `POST /wardrobe/items`. Counts toward the daily AI limit.
 
 **Request** — `multipart/form-data`
 
@@ -188,7 +188,6 @@ Upload a photo. Claude Vision auto-detects and tags the item.
     "description": "Olive hooded parka, waterproof shell, mid-calf length",
     "category": "top",
     "layer": "outer",
-    "image_url": "https://cdn.supabase.co/...",
     "tags": {
       "warmth": 5,
       "breathability": 2,
@@ -200,15 +199,20 @@ Upload a photo. Claude Vision auto-detects and tags the item.
 }
 ```
 
-After this, the frontend shows the result for confirmation, then calls `POST /wardrobe/items` to save.
+After this, the frontend shows the result (with a local preview of the photo) for confirmation, then calls `POST /wardrobe/items` with the photo to save.
 
 ---
 
 ### `POST /wardrobe/items`
 
-Add an item after confirming a scan result.
+Add an item after confirming a scan result. Two forms:
 
-**Request**
+- **`multipart/form-data`** (what the app uses): an `image` file (JPEG, PNG or WEBP, max 10MB) plus an `item` field holding the JSON below without `image_url`. The photo is uploaded to storage and removed again if saving fails.
+- **JSON** with an existing `image_url`, as below.
+
+Deleting an item also deletes its photo, unless another item uses the same photo.
+
+**Request** (JSON form)
 ```json
 {
   "name": "Olive Waterproof Parka",

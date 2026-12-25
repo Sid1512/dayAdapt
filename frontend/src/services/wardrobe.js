@@ -17,8 +17,13 @@ export async function scanItem(imageFile, categoryHint = null) {
   return await api.post("/wardrobe/scan", formData);
 }
 
-export async function addWardrobeItem(item) {
-  return await api.post("/wardrobe/items", item);
+// With imageFile, the photo is uploaded together with the item (only saved items store a photo).
+export async function addWardrobeItem(item, imageFile = null) {
+  if (!imageFile) return await api.post("/wardrobe/items", item);
+  const formData = new FormData();
+  formData.append("image", imageFile);
+  formData.append("item", JSON.stringify(item));
+  return await api.post("/wardrobe/items", formData);
 }
 
 export async function getWardrobeItem(itemId) {

@@ -101,6 +101,8 @@ export default function Wardrobe() {
       setScanResult({
         ...result.detected_item,
         editName: result.detected_item.name,
+        file, // uploaded only if the user saves
+        previewUrl: URL.createObjectURL(file),
       });
     } catch (err) {
       alert("Failed to scan item. Please try again.");
@@ -120,9 +122,8 @@ export default function Wardrobe() {
         description: scanResult.description,
         category: scanResult.category,
         layer: scanResult.layer ?? null,
-        image_url: scanResult.image_url,
         tags: { ...scanResult.tags },
-      });
+      }, scanResult.file);
       setScanResult(null);
       await refreshWardrobe();
     } catch (err) {
@@ -305,9 +306,9 @@ export default function Wardrobe() {
             <h3 className={`${text} text-lg font-bold mb-1`}>Confirm Item</h3>
             <p className={`${textMuted} text-sm mb-4`}>Review and edit before saving</p>
 
-            {scanResult.image_url && (
+            {scanResult.previewUrl && (
               <img
-                src={scanResult.image_url}
+                src={scanResult.previewUrl}
                 alt="scanned item"
                 className="w-full h-48 object-cover rounded-2xl mb-4"
               />

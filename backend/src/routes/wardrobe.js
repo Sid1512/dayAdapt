@@ -5,7 +5,7 @@ const { getAdminClient } = require('../config/supabase');
 const { authMiddleware } = require('../middleware/auth');
 const { takeClaudeCall, tooManyClaudeCalls } = require('../middleware/claudeLimit');
 const { detectClothingItem } = require('../services/vision');
-const { uploadScanImage } = require('../services/storage');
+const { uploadScanImage, removeScanImage } = require('../services/storage');
 const { toApiItem, toDbItem } = require('../utils/wardrobeMapper');
 
 const router = express.Router();
@@ -24,6 +24,8 @@ const upload = multer({
 });
 
 // POST /api/v1/wardrobe/scan
+// Identifies the item only. Nothing is stored: the photo is uploaded when the item is saved
+// (POST /items), so abandoned scans leave no files behind.
 router.post('/scan', authMiddleware, upload.single('image'), async (req, res) => {
   try {
     if (!req.file || !req.file.buffer) {
@@ -39,16 +41,7 @@ router.post('/scan', authMiddleware, upload.single('image'), async (req, res) =>
     const mimeType = req.file.mimetype || 'image/jpeg';
     const allowFallback = process.env.ALLOW_SCAN_FALLBACK !== 'false' && process.env.NODE_ENV !== 'production';
 
-    let imageUrl = null;
     let detected = null;
-
-    try {
-      imageUrl = await uploadScanImage(userId, scanId, req.file.buffer, mimeType);
-    } catch (err) {
-      if (!allowFallback) throw err;
-      imageUrl = `data:${mimeType};base64,${req.file.buffer.toString('base64')}`;
-    }
-
     try {
       detected = await detectClothingItem(req.file.buffer, mimeType, categoryHint);
     } catch (err) {
@@ -70,7 +63,6 @@ router.post('/scan', authMiddleware, upload.single('image'), async (req, res) =>
         description: detected.description || undefined,
         category: detected.category,
         layer: detected.layer ?? null,
-        image_url: imageUrl,
         tags: detected.tags,
       },
     });
@@ -125,22 +117,32 @@ router.get('/', authMiddleware, async (req, res) => {
 });
 
 // POST /api/v1/wardrobe/items
-router.post('/items', authMiddleware, async (req, res) => {
+// JSON with image_url, or multipart with an `image` file plus the item as JSON in an `item` field.
+router.post('/items', authMiddleware, upload.single('image'), async (req, res) => {
+  let uploadedUrl = null;
   try {
     const userId = req.userId;
-    const body = req.body || {};
+    let body = req.body || {};
+    if (req.file) {
+      try { body = JSON.parse(req.body.item || '{}'); }
+      catch { return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'item must be JSON', status: 400 } }); }
+    }
     const name = body.name != null ? String(body.name).trim() : '';
     const category = body.category != null ? String(body.category).trim().toLowerCase() : '';
-    const imageUrl = body.image_url != null ? String(body.image_url).trim() : '';
+    let imageUrl = body.image_url != null ? String(body.image_url).trim() : '';
     const tags = body.tags && typeof body.tags === 'object' ? body.tags : {};
     const layer = category === 'top' && (body.layer === 'inner' || body.layer === 'outer')
       ? body.layer : null;
 
     if (!name) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'name is required', status: 400 } });
     if (!category || !VALID_CATEGORIES.has(category)) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: `category must be one of: ${[...VALID_CATEGORIES].join(', ')}`, status: 400 } });
-    if (!imageUrl) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'image_url is required', status: 400 } });
+    if (!imageUrl && !req.file) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'image or image_url is required', status: 400 } });
 
     const itemId = `itm_${randomBytes(9).toString('base64url')}`;
+    if (req.file) {
+      uploadedUrl = await uploadScanImage(userId, itemId, req.file.buffer, req.file.mimetype || 'image/jpeg');
+      imageUrl = uploadedUrl;
+    }
     const doc = toDbItem(userId, itemId, {
       ...body, name, category, layer, image_url: imageUrl,
       tags: {
@@ -157,6 +159,7 @@ router.post('/items', authMiddleware, async (req, res) => {
 
     return res.status(201).json(toApiItem(data));
   } catch (err) {
+    if (uploadedUrl) await removeScanImage(uploadedUrl); // don't leave a photo for an item that wasn't saved
     console.error('POST /wardrobe/items error:', err);
     return res.status(500).json({
       error: { code: 'INTERNAL_ERROR', message: 'Failed to add item', status: 500 },
@@ -220,11 +223,16 @@ router.delete('/items/:item_id', authMiddleware, async (req, res) => {
   try {
     const userId = req.userId;
     const itemId = String(req.params.item_id || '');
-    const { data, error: fetchErr } = await db().from('wardrobe_items').select('user_id').eq('id', itemId).single();
+    const { data, error: fetchErr } = await db().from('wardrobe_items').select('user_id, image_url').eq('id', itemId).single();
     if (fetchErr || !data) return res.status(404).json({ error: { code: 'ITEM_NOT_FOUND', message: 'No wardrobe item found', status: 404 } });
     if (data.user_id !== userId) return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Item does not belong to user', status: 403 } });
     const { error } = await db().from('wardrobe_items').delete().eq('id', itemId);
     if (error) throw new Error(error.message);
+    // Remove the photo unless another item still uses it (the demo account shares photos).
+    if (data.image_url) {
+      const { count } = await db().from('wardrobe_items').select('id', { count: 'exact', head: true }).eq('image_url', data.image_url);
+      if (count === 0) await removeScanImage(data.image_url);
+    }
     return res.status(204).send();
   } catch (err) {
     console.error(err);
