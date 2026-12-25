@@ -28,7 +28,8 @@ Rules:
 - bottom (MANDATORY): always pick one from candidates when they exist.
 - footwear (MANDATORY): always pick one from candidates when they exist. Shoes repeat freely: choose them on weather and occasion only, and don't mention wear history in their reason.
 - IMPORTANT for gym activity: the user is exercising indoors. Prioritise occasion match (athletic-tagged items) over warmth — they do not need warm clothing for the workout itself. Use accessories to handle the commute: suggest a warm outer layer if weather is cold, a waterproof outer layer if rainy, or both if cold and rainy.
-- optional: 0+ wardrobe items (thermal, jacket, scarf, etc.) when weather clearly needs them.
+- optional: 0-2 extra wardrobe items when weather clearly needs them: a second outer layer from top_outer candidates (e.g. a warm layer under a raincoat), or items from the optional accessories list.
+- explanation and every reason may only name items placed in outfit (including optional). Never mention other wardrobe items, e.g. a layer you didn't pick; if it's needed, put it in optional.
 - accessories: 0-3 short strings for weather-appropriate accessories the user might want regardless of their wardrobe. Examples: "Sunglasses (high UV today)", "Umbrella recommended", "Light scarf for the evening chill". Only suggest when genuinely useful.
 - alternatives: 0-3 items swapping one slot for another candidate.
 - health_insights: 0-4 short messages.
@@ -69,7 +70,8 @@ async function recommendOutfit(opts) {
 
   let context = `Activity: ${activity || 'casual'}. Date: ${date || 'today'}.`;
   if (weather) {
-    context += ` Weather: ${weather.temperature_c}°C (feels like ${weather.feels_like_c}°C), ${weather.condition}, rain_probability=${weather.rain_probability}, humidity=${weather.humidity ?? '-'}, wind_kph=${weather.wind_kph ?? '-'}, uv_index=${weather.uv_index ?? '-'}.`;
+    // rain_probability is the day's highest hourly chance, not the current sky.
+    context += ` Weather: ${weather.temperature_c}°C (feels like ${weather.feels_like_c}°C), ${weather.condition} right now, ${Math.round(weather.rain_probability * 100)}% chance of rain at some point today, humidity=${weather.humidity ?? '-'}, wind_kph=${weather.wind_kph ?? '-'}, uv_index=${weather.uv_index ?? '-'}.`;
   } else {
     context += ' No weather data.';
   }
@@ -169,12 +171,15 @@ function enforceRequiredSlots(outfit, candidates, weather) {
     }
   }
 
-  // optional wardrobe items
-  const optCandidates = candidates?.optional || [];
+  // optional wardrobe items: accessories, or a second outer layer besides top_outer
+  const optCandidates = [...(candidates?.optional || []), ...(candidates?.top_outer || [])]
+    .filter((it) => it.item_id !== normalized.top_outer?.item_id);
   const allowedIds = new Set(optCandidates.map((it) => it.item_id));
   if (Array.isArray(normalized.optional)) {
     normalized.optional = normalized.optional
-      .filter((item) => item?.item_id && allowedIds.has(item.item_id))
+      .filter((item, i, arr) => item?.item_id && allowedIds.has(item.item_id)
+        && arr.findIndex((x) => x?.item_id === item.item_id) === i)
+      .slice(0, 2)
       .map((item) => {
         const matched = optCandidates.find((it) => it.item_id === item.item_id);
         return {
