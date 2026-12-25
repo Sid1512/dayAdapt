@@ -26,7 +26,7 @@ Rules:
 - top_inner (MANDATORY): always pick one from candidates when they exist. This is the base layer (t-shirt, shirt, blouse).
 - top_outer (OPTIONAL): only include when weather is cold (feels_like < 16°C), rainy, or the occasion calls for it (work, party). Pick from top_outer candidates. Omit entirely in warm weather.
 - bottom (MANDATORY): always pick one from candidates when they exist.
-- footwear (MANDATORY): always pick one from candidates when they exist.
+- footwear (MANDATORY): always pick one from candidates when they exist. Shoes repeat freely: choose them on weather and occasion only, and don't mention wear history in their reason.
 - IMPORTANT for gym activity: the user is exercising indoors. Prioritise occasion match (athletic-tagged items) over warmth — they do not need warm clothing for the workout itself. Use accessories to handle the commute: suggest a warm outer layer if weather is cold, a waterproof outer layer if rainy, or both if cold and rainy.
 - optional: 0+ wardrobe items (thermal, jacket, scarf, etc.) when weather clearly needs them.
 - accessories: 0-3 short strings for weather-appropriate accessories the user might want regardless of their wardrobe. Examples: "Sunglasses (high UV today)", "Umbrella recommended", "Light scarf for the evening chill". Only suggest when genuinely useful.
@@ -47,7 +47,7 @@ async function recommendOutfit(opts) {
     const list = candidates[slot] || [];
     parts.push(`${slot} (MANDATORY — ${list.length} candidates):`);
     list.forEach((it) => {
-      parts.push(`  - ${it.item_id}: ${it.name} | ${it.description || '-'} | warmth=${it.tags?.warmth ?? '-'} breathability=${it.tags?.breathability ?? '-'} waterproof=${it.tags?.waterproof ?? false} occasion=${JSON.stringify(it.tags?.occasion ?? [])} layer=${it.layer ?? 'inner'} | last_worn: ${it.last_worn_date ?? 'never'}`);
+      parts.push(`  - ${it.item_id}: ${it.name} | ${it.description || '-'} | warmth=${it.tags?.warmth ?? '-'} breathability=${it.tags?.breathability ?? '-'} waterproof=${it.tags?.waterproof ?? false} occasion=${JSON.stringify(it.tags?.occasion ?? [])} layer=${it.layer ?? 'inner'}${slot === 'footwear' ? '' : ` | last_worn: ${it.last_worn_date ?? 'never'}`}`);
     });
     parts.push('');
   }

@@ -11,6 +11,7 @@ const db = () => getAdminClient();
 function saveWearCounts(item, dates, today) {
   const { wear_history, times_worn_last_7_days, times_worn_last_30_days, last_worn_date } = wearCounts(dates, today);
   const update = { wear_history, times_worn_last_7_days, times_worn_last_30_days };
+  // Shoes repeat freely: no stored date, so candidate sorting never rotates them by recency.
   if (item.category !== 'footwear') update.last_worn_date = last_worn_date;
   return db().from('wardrobe_items').update(update).eq('id', item.id);
 }

@@ -18,7 +18,7 @@ function toApiItem(row) {
     tags: row.tags && typeof row.tags === 'object' ? row.tags : {},
     times_worn_last_7_days: counts.times_worn_last_7_days,
     times_worn_last_30_days: counts.times_worn_last_30_days,
-    last_worn_date: row.last_worn_date ? String(row.last_worn_date).slice(0, 10) : null,
+    last_worn_date: counts.last_worn_date,
     added_at: row.added_at ?? null,
   };
 }

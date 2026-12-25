@@ -115,6 +115,7 @@ async function regenerateDemoHistory(userId, today = isoDate(new Date())) {
       wear_history: counts.wear_history,
       times_worn_last_7_days: counts.times_worn_last_7_days,
       times_worn_last_30_days: counts.times_worn_last_30_days,
+      // Same rule as wear logging: shoes repeat freely, so no stored date for footwear.
       last_worn_date: item.category === 'footwear' ? null : counts.last_worn_date,
     }).eq('id', item.id);
   }));
