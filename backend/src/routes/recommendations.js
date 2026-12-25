@@ -5,7 +5,7 @@ const { authMiddleware, allowDemo } = require('../middleware/auth');
 const { takeClaudeCall, tooManyClaudeCalls } = require('../middleware/claudeLimit');
 const { shiftDate } = require('../utils/wearCounts');
 const { getPreFilteredCandidates } = require('../services/prefilter');
-const { getWeatherForRecommendation } = require('../services/weather');
+const { getWeatherForRecommendation, weatherFromClient } = require('../services/weather');
 const { recommendOutfit } = require('../services/recommendationLLM');
 
 const router = express.Router();
@@ -18,11 +18,14 @@ const DEMO_CACHE_MAX = 500;
 const demoCache = new Map();
 const ACTIVITIES = new Set(['casual', 'work', 'gym', 'party']);
 
-function demoCacheKey(date, activity, lat, lon, wardrobeSig) {
+function demoCacheKey(date, activity, lat, lon, weather, wardrobeSig) {
   const area = lat != null && lon != null && !Number.isNaN(lat) && !Number.isNaN(lon)
     ? `${Math.round(lat)},${Math.round(lon)}`
     : 'none';
-  return `${date}|${activity || 'casual'}|${area}|${wardrobeSig}`;
+  // Coarse weather bucket: weather sent by the browser can't serve a wrong outfit to
+  // others, and a morning outfit isn't reused after the weather turns.
+  const wx = weather ? `${Math.round(weather.feels_like_c / 4)}${weather.is_rainy_or_snowy ? 'r' : ''}` : 'none';
+  return `${date}|${activity || 'casual'}|${area}|${wx}|${wardrobeSig}`;
 }
 
 // Reseeding reuses item ids, so a cached outfit would show new photos under old names.
@@ -181,8 +184,14 @@ router.post('/', allowDemo, authMiddleware, async (req, res) => {
     const lat = location?.lat != null ? parseFloat(location.lat) : null;
     const lon = location?.lon != null ? parseFloat(location.lon) : null;
 
+    let weather = weatherFromClient(body.weather);
+    if (!weather && lat != null && lon != null && !Number.isNaN(lat) && !Number.isNaN(lon)) {
+      try { weather = await getWeatherForRecommendation(lat, lon); }
+      catch (e) { console.warn('POST /recommendations: weather fetch failed:', e.message); }
+    }
+
     const cacheKey = req.isDemo
-      ? demoCacheKey(dateOpt, activity, lat, lon, await demoWardrobeSig(userId))
+      ? demoCacheKey(dateOpt, activity, lat, lon, weather, await demoWardrobeSig(userId))
       : null;
     if (cacheKey) {
       const cached = getDemoCached(cacheKey);
@@ -190,12 +199,6 @@ router.post('/', allowDemo, authMiddleware, async (req, res) => {
     }
 
     if (!takeClaudeCall(userId, req.isDemo)) return tooManyClaudeCalls(res);
-
-    let weather = null;
-    if (lat != null && lon != null && !Number.isNaN(lat) && !Number.isNaN(lon)) {
-      try { weather = await getWeatherForRecommendation(lat, lon); }
-      catch (e) { console.warn('POST /recommendations: weather fetch failed:', e.message); }
-    }
 
     const candidates = await getPreFilteredCandidates(userId, { activity, date: dateOpt, weather });
 

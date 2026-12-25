@@ -276,8 +276,7 @@ export default function Home() {
         location: location
           ? { lat: location.lat, lon: location.lon }
           : undefined,
-        currentTime: weather?.current?.time,
-        timezone: weather?.timezone,
+        weather,
       });
       setRecommendation(rec);
       localStorage.setItem(

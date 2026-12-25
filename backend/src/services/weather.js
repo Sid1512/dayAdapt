@@ -33,8 +33,11 @@ async function getWeatherForRecommendation(lat, lon) {
   if (!res.ok) {
     throw new Error(`Weather API error: ${res.status}`);
   }
-  const data = await res.json();
+  return parseForecast(await res.json());
+}
 
+/** Shape an Open-Meteo forecast response (or the same fields from the browser) for recommendations. */
+function parseForecast(data) {
   const current = data.current || {};
   const hourly = data.hourly || {};
   const daily = data.daily || {};
@@ -92,4 +95,38 @@ function round(n, d) {
   return Math.round(Number(n) * m) / m;
 }
 
-module.exports = { getWeatherForRecommendation };
+const inRange = (v, min, max) => typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+
+/**
+ * Weather the browser already fetched from Open-Meteo, in its response shape.
+ * The server's own Open-Meteo calls get 429s from Render's shared IPs.
+ * Returns null unless every field is a plausible value.
+ */
+function weatherFromClient(data) {
+  if (!data || typeof data !== 'object') return null;
+  const c = data.current;
+  const probs = data.hourly?.precipitation_probability;
+  const uv = data.daily?.uv_index_max;
+  const ok = c && typeof c === 'object'
+    && inRange(c.temperature_2m, -70, 60)
+    && inRange(c.apparent_temperature, -90, 70)
+    && Number.isInteger(c.weather_code) && inRange(c.weather_code, 0, 99)
+    && (c.relative_humidity_2m == null || inRange(c.relative_humidity_2m, 0, 100))
+    && (c.wind_speed_10m == null || inRange(c.wind_speed_10m, 0, 400))
+    && (probs == null || (Array.isArray(probs) && probs.length <= 48 && probs.every((p) => p == null || inRange(p, 0, 100))))
+    && (uv == null || (Array.isArray(uv) && uv.length <= 2 && uv.every((u) => u == null || inRange(u, 0, 25))));
+  if (!ok) return null;
+  return parseForecast({
+    current: {
+      temperature_2m: c.temperature_2m,
+      apparent_temperature: c.apparent_temperature,
+      weather_code: c.weather_code,
+      relative_humidity_2m: c.relative_humidity_2m,
+      wind_speed_10m: c.wind_speed_10m,
+    },
+    hourly: { precipitation_probability: (probs || []).filter((p) => p != null) },
+    daily: { uv_index_max: (uv || []).filter((u) => u != null) },
+  });
+}
+
+module.exports = { getWeatherForRecommendation, weatherFromClient };

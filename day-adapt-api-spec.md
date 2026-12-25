@@ -345,7 +345,7 @@ Remove a single item from a log entry. If no items remain, the log is deleted en
 
 ## 5. Recommendations
 
-Location (lat/lon) is provided by the frontend from the browser Geolocation API. When provided, weather is fetched and used for both pre-filtering and LLM reasoning.
+Location (lat/lon) is provided by the frontend from the browser Geolocation API (New York when denied). The frontend also sends the Open-Meteo forecast it already loaded as `weather`; the server range-checks it and uses it for pre-filtering and LLM reasoning. Only when `weather` is missing or implausible does the server fetch it from Open-Meteo itself (those calls get rate-limited from Render's shared IPs).
 
 ### `GET /recommendations/candidates`
 
@@ -389,7 +389,12 @@ Generate a daily outfit recommendation. `activity` must be one of `casual`, `wor
 {
   "date": "2026-03-17",
   "activity": "casual",
-  "location": { "lat": 51.5074, "lon": -0.1278 }
+  "location": { "lat": 51.5074, "lon": -0.1278 },
+  "weather": {
+    "current": { "temperature_2m": 6.1, "apparent_temperature": 3.2, "weather_code": 61, "relative_humidity_2m": 85, "wind_speed_10m": 18 },
+    "hourly": { "precipitation_probability": [20, 60, 80] },
+    "daily": { "uv_index_max": [1.4] }
+  }
 }
 ```
 
