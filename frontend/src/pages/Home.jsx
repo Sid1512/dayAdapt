@@ -78,9 +78,10 @@ export default function Home() {
         user_id: user?.user_id || user?.id || "anonymous",
         date: todayDate,
         occasion,
+        area: location ? `${Math.round(location.lat)},${Math.round(location.lon)}` : null,
         wardrobe_signature: wardrobeSignature,
       }),
-    [user?.user_id, user?.id, todayDate, occasion, wardrobeSignature]
+    [user?.user_id, user?.id, todayDate, occasion, location, wardrobeSignature]
   );
 
   const text = isDark ? "text-white" : "text-gray-900";
@@ -415,7 +416,7 @@ export default function Home() {
       insights.push({
         type: "thermal",
         severity: drop >= 8 ? "warning" : "info",
-        message: `Temperature may drop by ${Math.round(drop)}° today. Keep an extra layer ready.`,
+        message: `Temperature may drop by ${Math.round(drop)}°C today. Keep an extra layer ready.`,
       });
     }
 
@@ -530,8 +531,8 @@ export default function Home() {
               <p className={`${textMuted} text-sm`}>{weatherDesc.label}</p>
             </div>
             <div className="text-right">
-              <p className={`${text} text-5xl font-thin`}>{Math.round(current.temperature_2m)}°</p>
-              <p className={`${textMuted} text-sm`}>Feels {Math.round(current.apparent_temperature)}°</p>
+              <p className={`${text} text-5xl font-thin`}>{Math.round(current.temperature_2m)}°C</p>
+              <p className={`${textMuted} text-sm`}>Feels {Math.round(current.apparent_temperature)}°C</p>
             </div>
           </div>
           <div className={`grid grid-cols-3 gap-3 mt-4 pt-4 border-t ${isDark ? "border-white/10" : "border-black/10"}`}>

@@ -73,11 +73,12 @@ export function AppProvider({ children }) {
     } catch {
       // Location denied, unavailable or unanswered: show a real, familiar city.
       const [fallbackLat, fallbackLon] = [40.7128, -74.006]; // New York
+      // Set before weather: Home asks for a recommendation as soon as weather arrives.
+      setLocation({ lat: fallbackLat, lon: fallbackLon });
 
       const { weatherData, environmental, name } = await fetchWeatherForCoords(fallbackLat, fallbackLon);
       setWeather({ ...weatherData, environmental });
       setLocationName(name);
-      setLocation({ lat: fallbackLat, lon: fallbackLon });
     }
   }
 
