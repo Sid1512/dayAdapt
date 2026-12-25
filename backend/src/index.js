@@ -50,7 +50,7 @@ app.use((err, req, res, next) => {
     return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: err.message, status: 400 } });
   }
   console.error(err);
-  res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message || 'Internal server error', status: 500 } });
+  res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error', status: 500 } });
 });
 
 app.listen(PORT, () => {

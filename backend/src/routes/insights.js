@@ -64,8 +64,9 @@ router.get('/wardrobe-utilization', authMiddleware, async (req, res) => {
         : `Great rotation this ${period}.`,
     });
   } catch (err) {
+    console.error(err);
     return res.status(500).json({
-      error: { code: 'INTERNAL_ERROR', message: err.message || 'Failed to load insights', status: 500 },
+      error: { code: 'INTERNAL_ERROR', message: 'Failed to load insights', status: 500 },
     });
   }
 });

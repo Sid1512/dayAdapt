@@ -47,7 +47,7 @@ If filtering leaves fewer than 3 candidates in a slot, the filter is dropped and
 
 | Layer | Technology |
 |---|---|
-| Vision + Reasoning | Claude Sonnet (Anthropic) |
+| Vision + Reasoning | Claude Haiku 5.5 by default (Anthropic; set `ANTHROPIC_MODEL` to change) |
 | Weather & Air Quality | Open-Meteo (free, no API key) |
 | Geocoding | Nominatim / OpenStreetMap |
 | Pre-filter Engine | Custom algorithmic layer (Node.js) |

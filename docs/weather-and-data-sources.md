@@ -59,7 +59,7 @@ Activity → occasion mapping:
 - `party` → `party`, `formal`, `smart_casual`
 - `casual` → no filter
 
-**Weekly wear count filter** — Items worn too many times this week are excluded. Uses `times_worn_last_7_days` stored on each wardrobe item.
+**Weekly wear count filter** — Items worn too many times this week are excluded. Counted from each item's `wear_history` dates relative to the recommendation date, so old wears drop off even on days nothing is logged.
 
 | Slot | Max wears per week |
 |---|---|
@@ -74,7 +74,7 @@ For `gym` activity, `top_inner` and `bottom` skip the wear limit entirely.
 
 **Rain preference** — When rain probability ≥ 50%, waterproof items are sorted to the top of footwear and optional slots (not excluded, just preferred).
 
-### Stage 2 — LLM Selection (Claude Sonnet)
+### Stage 2 — LLM Selection (Claude)
 
 Claude receives the pre-filtered candidates per slot plus the full weather context and reasons over them to pick the final outfit.
 

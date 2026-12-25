@@ -8,18 +8,13 @@
  */
 
 const { getAdminClient } = require('../config/supabase');
+const { wearCounts, shiftDate: addDays } = require('../utils/wearCounts');
 
 const db = () => getAdminClient();
 const HISTORY_DAYS = 21;
 
 function isoDate(d) {
   return d.toISOString().slice(0, 10);
-}
-
-function addDays(dateStr, n) {
-  const d = new Date(`${dateStr}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return isoDate(d);
 }
 
 // Small seeded PRNG so a given date always produces the same outfit.
@@ -115,18 +110,13 @@ async function regenerateDemoHistory(userId, today = isoDate(new Date())) {
     if (insErr) throw new Error(insErr.message);
   }
 
-  const cutoff7 = addDays(today, -6);
-  const cutoff30 = addDays(today, -29);
   const results = await Promise.all((items || []).map((item) => {
-    const dates = logs
-      .filter((l) => l.item_ids.includes(item.id))
-      .map((l) => l.date)
-      .sort((a, b) => b.localeCompare(a));
+    const counts = wearCounts(logs.filter((l) => l.item_ids.includes(item.id)).map((l) => l.date), today);
     return db().from('wardrobe_items').update({
-      wear_history: dates,
-      times_worn_last_7_days: dates.filter((d) => d >= cutoff7).length,
-      times_worn_last_30_days: dates.filter((d) => d >= cutoff30).length,
-      last_worn_date: item.category === 'footwear' ? null : (dates[0] || null),
+      wear_history: counts.wear_history,
+      times_worn_last_7_days: counts.times_worn_last_7_days,
+      times_worn_last_30_days: counts.times_worn_last_30_days,
+      last_worn_date: item.category === 'footwear' ? null : counts.last_worn_date,
     }).eq('id', item.id);
   }));
   const failed = results.find((r) => r.error);

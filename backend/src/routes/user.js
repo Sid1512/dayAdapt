@@ -41,8 +41,9 @@ router.get('/profile', authMiddleware, async (req, res) => {
       is_demo: Boolean(req.isDemo),
     });
   } catch (err) {
+    console.error(err);
     return res.status(500).json({
-      error: { code: 'INTERNAL_ERROR', message: err.message || 'Failed to get profile', status: 500 },
+      error: { code: 'INTERNAL_ERROR', message: 'Failed to get profile', status: 500 },
     });
   }
 });
@@ -95,8 +96,9 @@ router.patch('/profile', authMiddleware, async (req, res) => {
       is_demo: Boolean(req.isDemo),
     });
   } catch (err) {
+    console.error(err);
     return res.status(500).json({
-      error: { code: 'INTERNAL_ERROR', message: err.message || 'Failed to update profile', status: 500 },
+      error: { code: 'INTERNAL_ERROR', message: 'Failed to update profile', status: 500 },
     });
   }
 });

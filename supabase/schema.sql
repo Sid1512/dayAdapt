@@ -60,6 +60,24 @@ create index if not exists wear_logs_user_date_idx on wear_logs(user_id, date de
 -- ============================================================
 
 alter table wear_logs add column if not exists activities jsonb not null default '[]';
+-- One wear log per user per day. Merge any duplicate days into the oldest row,
+-- delete the rest, then enforce it with a unique index.
+with merged as (
+  select l.user_id, l.date, min(l.id) as keep_id,
+         coalesce(jsonb_agg(distinct i.v) filter (where i.v is not null), '[]') as item_ids,
+         coalesce(jsonb_agg(distinct a.v) filter (where a.v is not null), '[]') as activities
+  from wear_logs l
+  left join lateral jsonb_array_elements(l.item_ids) i(v) on true
+  left join lateral jsonb_array_elements(l.activities) a(v) on true
+  group by l.user_id, l.date
+  having count(distinct l.id) > 1
+)
+update wear_logs w set item_ids = m.item_ids, activities = m.activities
+from merged m where w.id = m.keep_id;
+delete from wear_logs w using wear_logs k
+  where w.user_id = k.user_id and w.date = k.date and w.id > k.id;
+create unique index if not exists wear_logs_user_date_key on wear_logs(user_id, date);
+
 alter table wardrobe_items drop constraint if exists wardrobe_items_last_worn_date_check;
 alter table wardrobe_items add constraint wardrobe_items_last_worn_date_check
   check (last_worn_date <= current_date + 1);

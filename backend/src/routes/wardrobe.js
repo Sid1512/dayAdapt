@@ -1,8 +1,9 @@
 const express = require('express');
 const multer = require('multer');
-const { nanoid } = require('nanoid');
+const { randomBytes } = require('crypto');
 const { getAdminClient } = require('../config/supabase');
 const { authMiddleware } = require('../middleware/auth');
+const { takeClaudeCall, tooManyClaudeCalls } = require('../middleware/claudeLimit');
 const { detectClothingItem } = require('../services/vision');
 const { uploadScanImage } = require('../services/storage');
 const { toApiItem, toDbItem } = require('../utils/wardrobeMapper');
@@ -32,8 +33,9 @@ router.post('/scan', authMiddleware, upload.single('image'), async (req, res) =>
     }
 
     const userId = req.userId;
+    if (!takeClaudeCall(userId, req.isDemo)) return tooManyClaudeCalls(res);
     const categoryHint = req.body.category_hint || null;
-    const scanId = `scn_${nanoid(12)}`;
+    const scanId = `scn_${randomBytes(9).toString('base64url')}`;
     const mimeType = req.file.mimetype || 'image/jpeg';
     const allowFallback = process.env.ALLOW_SCAN_FALLBACK !== 'false' && process.env.NODE_ENV !== 'production';
 
@@ -75,7 +77,7 @@ router.post('/scan', authMiddleware, upload.single('image'), async (req, res) =>
   } catch (err) {
     console.error('Wardrobe scan error:', err);
     return res.status(500).json({
-      error: { code: 'INTERNAL_ERROR', message: err.message || 'Scan failed', status: 500 },
+      error: { code: 'INTERNAL_ERROR', message: 'Scan failed', status: 500 },
     });
   }
 });
@@ -117,7 +119,7 @@ router.get('/', authMiddleware, async (req, res) => {
   } catch (err) {
     console.error('GET /wardrobe error:', err);
     return res.status(500).json({
-      error: { code: 'INTERNAL_ERROR', message: err.message || 'Failed to list wardrobe', status: 500 },
+      error: { code: 'INTERNAL_ERROR', message: 'Failed to list wardrobe', status: 500 },
     });
   }
 });
@@ -138,7 +140,7 @@ router.post('/items', authMiddleware, async (req, res) => {
     if (!category || !VALID_CATEGORIES.has(category)) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: `category must be one of: ${[...VALID_CATEGORIES].join(', ')}`, status: 400 } });
     if (!imageUrl) return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'image_url is required', status: 400 } });
 
-    const itemId = `itm_${nanoid(12)}`;
+    const itemId = `itm_${randomBytes(9).toString('base64url')}`;
     const doc = toDbItem(userId, itemId, {
       ...body, name, category, layer, image_url: imageUrl,
       tags: {
@@ -157,7 +159,7 @@ router.post('/items', authMiddleware, async (req, res) => {
   } catch (err) {
     console.error('POST /wardrobe/items error:', err);
     return res.status(500).json({
-      error: { code: 'INTERNAL_ERROR', message: err.message || 'Failed to add item', status: 500 },
+      error: { code: 'INTERNAL_ERROR', message: 'Failed to add item', status: 500 },
     });
   }
 });
@@ -172,7 +174,8 @@ router.get('/items/:item_id', authMiddleware, async (req, res) => {
     if (data.user_id !== userId) return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Item does not belong to user', status: 403 } });
     return res.json(toApiItem(data));
   } catch (err) {
-    return res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message || 'Failed to get item', status: 500 } });
+    console.error(err);
+    return res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Failed to get item', status: 500 } });
   }
 });
 
@@ -207,7 +210,8 @@ router.patch('/items/:item_id', authMiddleware, async (req, res) => {
     if (error) throw new Error(error.message);
     return res.json(toApiItem(data));
   } catch (err) {
-    return res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message || 'Failed to update item', status: 500 } });
+    console.error(err);
+    return res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Failed to update item', status: 500 } });
   }
 });
 
@@ -219,10 +223,12 @@ router.delete('/items/:item_id', authMiddleware, async (req, res) => {
     const { data, error: fetchErr } = await db().from('wardrobe_items').select('user_id').eq('id', itemId).single();
     if (fetchErr || !data) return res.status(404).json({ error: { code: 'ITEM_NOT_FOUND', message: 'No wardrobe item found', status: 404 } });
     if (data.user_id !== userId) return res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Item does not belong to user', status: 403 } });
-    await db().from('wardrobe_items').delete().eq('id', itemId);
+    const { error } = await db().from('wardrobe_items').delete().eq('id', itemId);
+    if (error) throw new Error(error.message);
     return res.status(204).send();
   } catch (err) {
-    return res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message || 'Failed to delete item', status: 500 } });
+    console.error(err);
+    return res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Failed to delete item', status: 500 } });
   }
 });
 

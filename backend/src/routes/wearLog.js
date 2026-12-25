@@ -1,25 +1,18 @@
 const express = require('express');
-const { nanoid } = require('nanoid');
+const { randomBytes } = require('crypto');
 const { getAdminClient } = require('../config/supabase');
 const { authMiddleware } = require('../middleware/auth');
+const { wearCounts } = require('../utils/wearCounts');
 
 const router = express.Router();
 const db = () => getAdminClient();
 
-function computeRollingCounts(wearHistory, logDate) {
-  const all = [logDate, ...(Array.isArray(wearHistory) ? wearHistory : [])].slice(0, 60);
-  const anchor = new Date(logDate + 'T12:00:00Z');
-
-  const cutoff7 = new Date(anchor);
-  cutoff7.setUTCDate(cutoff7.getUTCDate() - 6);
-  const cutoff30 = new Date(anchor);
-  cutoff30.setUTCDate(cutoff30.getUTCDate() - 29);
-
-  return {
-    times_worn_last_7_days: all.filter((d) => d >= cutoff7.toISOString().slice(0, 10)).length,
-    times_worn_last_30_days: all.filter((d) => d >= cutoff30.toISOString().slice(0, 10)).length,
-    wear_history: all,
-  };
+/** Saves the derived wear fields for one item from its full list of wear dates. */
+function saveWearCounts(item, dates, today) {
+  const { wear_history, times_worn_last_7_days, times_worn_last_30_days, last_worn_date } = wearCounts(dates, today);
+  const update = { wear_history, times_worn_last_7_days, times_worn_last_30_days };
+  if (item.category !== 'footwear') update.last_worn_date = last_worn_date;
+  return db().from('wardrobe_items').update(update).eq('id', item.id);
 }
 
 // POST /api/v1/wear-log
@@ -38,26 +31,35 @@ router.post('/', authMiddleware, async (req, res) => {
       ? String(date)
       : new Date().toISOString().slice(0, 10);
 
-    const incomingIds = [...new Set(item_ids.map(String))];
+    // Only the caller's own items can be logged.
+    const { data: items, error: itemsErr } = await db()
+      .from('wardrobe_items')
+      .select('id, category, wear_history')
+      .in('id', [...new Set(item_ids.map(String))])
+      .eq('user_id', userId);
+    if (itemsErr) throw new Error(itemsErr.message);
+    const incomingIds = (items || []).map((it) => it.id);
+    if (incomingIds.length === 0) {
+      return res.status(400).json({
+        error: { code: 'VALIDATION_ERROR', message: 'None of these items are in your wardrobe', status: 400 },
+      });
+    }
 
-    // Check if a log already exists for this user + date
-    const { data: existing } = await db()
+    // One log row per user + date (unique index), merged when logging again.
+    const { data: existing, error: fetchErr } = await db()
       .from('wear_logs')
       .select('id, item_ids, activities')
       .eq('user_id', userId)
       .eq('date', logDate)
       .maybeSingle();
+    if (fetchErr) throw new Error(fetchErr.message);
 
     let logId;
-    let newlyAddedIds; // only items not already logged today
+    let newlyAddedIds; // only items not already logged that day
 
     if (existing) {
-      // Merge — add only items not already in today's log
       const alreadyLogged = new Set((existing.item_ids || []).map(String));
       newlyAddedIds = incomingIds.filter((id) => !alreadyLogged.has(id));
-      const mergedIds = [...alreadyLogged, ...newlyAddedIds];
-
-      // Merge activities — add new occasion if not already in the list
       const existingActivities = Array.isArray(existing.activities) ? existing.activities : [];
       const mergedActivities = activityStr && !existingActivities.includes(activityStr)
         ? [...existingActivities, activityStr]
@@ -65,17 +67,13 @@ router.post('/', authMiddleware, async (req, res) => {
 
       const { error: updateErr } = await db()
         .from('wear_logs')
-        .update({
-          item_ids: mergedIds,
-          activities: mergedActivities,
-        })
+        .update({ item_ids: [...alreadyLogged, ...newlyAddedIds], activities: mergedActivities })
         .eq('id', existing.id);
       if (updateErr) throw new Error(updateErr.message);
       logId = existing.id;
     } else {
-      // New log entry for this date
       newlyAddedIds = incomingIds;
-      logId = `log_${nanoid(12)}`;
+      logId = `log_${randomBytes(9).toString('base64url')}`;
       const { error: insertErr } = await db().from('wear_logs').insert({
         id: logId,
         user_id: userId,
@@ -84,40 +82,32 @@ router.post('/', authMiddleware, async (req, res) => {
         item_ids: incomingIds,
         created_at: new Date().toISOString(),
       });
+      if (insertErr?.code === '23505') {
+        // Another request created this day's log a moment ago (e.g. a double tap).
+        return res.status(409).json({
+          error: { code: 'ALREADY_LOGGING', message: 'This day is already being logged. Refresh and try again.', status: 409 },
+        });
+      }
       if (insertErr) throw new Error(insertErr.message);
     }
 
-    // Only update wear counts for newly added items (not already counted today)
-    if (newlyAddedIds.length > 0) {
-      const { data: items } = await db()
-        .from('wardrobe_items')
-        .select('id, category, wear_history')
-        .in('id', newlyAddedIds)
-        .eq('user_id', userId);
-
-      if (items && items.length > 0) {
-        const results = await Promise.all(
-          items.map((item) => {
-            const { times_worn_last_7_days, times_worn_last_30_days, wear_history } =
-              computeRollingCounts(item.wear_history || [], logDate);
-            const update = { times_worn_last_7_days, times_worn_last_30_days, wear_history };
-            if (item.category !== 'footwear') update.last_worn_date = logDate;
-            return db().from('wardrobe_items').update(update).eq('id', item.id);
-          })
-        );
-        const failed = results.find((r) => r.error);
-        if (failed) throw new Error(`Failed to update wear counts: ${failed.error.message}`);
-      }
-    }
+    const newlyAdded = new Set(newlyAddedIds);
+    const results = await Promise.all(
+      (items || [])
+        .filter((item) => newlyAdded.has(item.id))
+        .map((item) => saveWearCounts(item, [logDate, ...(item.wear_history || [])], logDate))
+    );
+    const failed = results.find((r) => r.error);
+    if (failed) throw new Error(`Failed to update wear counts: ${failed.error.message}`);
 
     return res.status(201).json({ log_id: logId, date: logDate, items_logged: incomingIds.length });
   } catch (err) {
+    console.error('POST /wear-log error:', err);
     return res.status(500).json({
-      error: { code: 'INTERNAL_ERROR', message: err.message || 'Failed to log wear', status: 500 },
+      error: { code: 'INTERNAL_ERROR', message: 'Failed to log wear', status: 500 },
     });
   }
 });
-
 
 // PATCH /api/v1/wear-log/:log_id/remove-item
 // Removes a single item from a log entry. If no items remain, deletes the log entirely.
@@ -137,47 +127,30 @@ router.patch('/:log_id/remove-item', authMiddleware, async (req, res) => {
     }
 
     const remaining = (log.item_ids || []).filter((id) => String(id) !== String(item_id));
+    const { error: writeErr } = remaining.length === 0
+      ? await db().from('wear_logs').delete().eq('id', logId)
+      : await db().from('wear_logs').update({ item_ids: remaining }).eq('id', logId);
+    if (writeErr) throw new Error(writeErr.message);
 
-    if (remaining.length === 0) {
-      // No items left — delete the whole log
-      await db().from('wear_logs').delete().eq('id', logId);
-    } else {
-      await db().from('wear_logs').update({ item_ids: remaining }).eq('id', logId);
-    }
-
-    // Recompute wear counts for the removed item from remaining logs
-    const { data: remainingLogs } = await db()
-      .from('wear_logs').select('item_ids, date').eq('user_id', userId);
-
-    const { data: itemData } = await db()
-      .from('wardrobe_items').select('id, category').eq('id', String(item_id)).eq('user_id', userId).maybeSingle();
+    // Recompute the removed item's wear dates from the logs that are left
+    const [{ data: remainingLogs, error: logsErr }, { data: itemData, error: itemErr }] = await Promise.all([
+      db().from('wear_logs').select('item_ids, date').eq('user_id', userId),
+      db().from('wardrobe_items').select('id, category').eq('id', String(item_id)).eq('user_id', userId).maybeSingle(),
+    ]);
+    if (logsErr || itemErr) throw new Error((logsErr || itemErr).message);
 
     if (itemData) {
-      const allDates = (remainingLogs || [])
+      const dates = (remainingLogs || [])
         .filter((l) => (l.item_ids || []).map(String).includes(String(item_id)))
-        .map((l) => l.date)
-        .sort((a, b) => b.localeCompare(a))
-        .slice(0, 60);
-
-      const today = new Date().toISOString().slice(0, 10);
-      const anchor = new Date(today + 'T12:00:00Z');
-      const cutoff7 = new Date(anchor); cutoff7.setUTCDate(cutoff7.getUTCDate() - 6);
-      const cutoff30 = new Date(anchor); cutoff30.setUTCDate(cutoff30.getUTCDate() - 29);
-
-      const update = {
-        wear_history: allDates,
-        times_worn_last_7_days: allDates.filter((d) => d >= cutoff7.toISOString().slice(0, 10)).length,
-        times_worn_last_30_days: allDates.filter((d) => d >= cutoff30.toISOString().slice(0, 10)).length,
-      };
-      if (itemData.category !== 'footwear') {
-        update.last_worn_date = allDates[0] || null;
-      }
-      await db().from('wardrobe_items').update(update).eq('id', itemData.id);
+        .map((l) => l.date);
+      const { error } = await saveWearCounts(itemData, dates, new Date().toISOString().slice(0, 10));
+      if (error) throw new Error(error.message);
     }
 
     return res.status(200).json({ removed: item_id, log_id: logId, items_remaining: remaining.length });
   } catch (err) {
-    return res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message || 'Failed to remove item', status: 500 } });
+    console.error('PATCH /wear-log/remove-item error:', err);
+    return res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Failed to remove item', status: 500 } });
   }
 });
 
@@ -225,8 +198,9 @@ router.get('/', authMiddleware, async (req, res) => {
       })),
     });
   } catch (err) {
+    console.error(err);
     return res.status(500).json({
-      error: { code: 'INTERNAL_ERROR', message: err.message || 'Failed to load wear logs', status: 500 },
+      error: { code: 'INTERNAL_ERROR', message: 'Failed to load wear logs', status: 500 },
     });
   }
 });

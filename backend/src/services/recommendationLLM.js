@@ -29,7 +29,7 @@ Rules:
 - footwear (MANDATORY): always pick one from candidates when they exist.
 - IMPORTANT for gym activity: the user is exercising indoors. Prioritise occasion match (athletic-tagged items) over warmth — they do not need warm clothing for the workout itself. Use accessories to handle the commute: suggest a warm outer layer if weather is cold, a waterproof outer layer if rainy, or both if cold and rainy.
 - optional: 0+ wardrobe items (thermal, jacket, scarf, etc.) when weather clearly needs them.
-- accessories: 0-3 short strings for weather-appropriate accessories the user might want regardless of their wardrobe. Examples: "Sunglasses (UV ${Math.round(0)} today)", "Umbrella recommended", "Light scarf for the evening chill". Only suggest when genuinely useful.
+- accessories: 0-3 short strings for weather-appropriate accessories the user might want regardless of their wardrobe. Examples: "Sunglasses (high UV today)", "Umbrella recommended", "Light scarf for the evening chill". Only suggest when genuinely useful.
 - alternatives: 0-3 items swapping one slot for another candidate.
 - health_insights: 0-4 short messages.
 - activities: exactly 3-4 short suggestions (under 10 words each) tailored to weather + occasion.

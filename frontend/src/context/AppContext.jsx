@@ -69,30 +69,9 @@ export function AppProvider({ children }) {
       const { weatherData, environmental, name } = await fetchWeatherForCoords(loc.lat, loc.lon);
       setWeather({ ...weatherData, environmental });
       setLocationName(name);
-    } catch (_err) {
-      // // 🔥 VERY HOT
-      const [fallbackLat, fallbackLon] = [17.039658, 9.443814];
-
-      // // ☀️ HOT & SUNNY
-      // const [fallbackLat, fallbackLon] = [25.2048, 55.2708];
-
-      // // 🌤️ PLEASANT
-      // const [fallbackLat, fallbackLon] = [-3.3305, 8.6952];
-
-      // // ❄️ COLD & CLEAR
-      // const [fallbackLat, fallbackLon] = [64.1466, -21.9426];
-
-      // // ❄️ SNOWY
-      // const [fallbackLat, fallbackLon] = [50.340014, -100.449692];
-
-      // 🌧️ RAINY
-      // const [fallbackLat, fallbackLon] = [37.401094, 127.91414];
-
-      // // ⛈️ THUNDERSTORM
-      // const [fallbackLat, fallbackLon] = [25.7617, -80.1918];
-
-      // // 🌫️ FOGGY
-      // const [fallbackLat, fallbackLon] = [37.7749, -122.4194];
+    } catch {
+      // Location denied, unavailable or unanswered: show a real, familiar city.
+      const [fallbackLat, fallbackLon] = [40.7128, -74.006]; // New York
 
       const { weatherData, environmental, name } = await fetchWeatherForCoords(fallbackLat, fallbackLon);
       setWeather({ ...weatherData, environmental });

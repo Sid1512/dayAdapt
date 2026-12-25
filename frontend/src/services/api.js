@@ -4,7 +4,30 @@ function getToken() {
   return localStorage.getItem("dayadapt_token");
 }
 
-async function request(path, options = {}) {
+// Access tokens last about an hour. On a 401, swap the refresh token for a new
+// one once (shared by requests that fail at the same moment) and retry.
+let refreshing = null;
+function refreshSession() {
+  const refreshToken = localStorage.getItem("dayadapt_refresh_token");
+  if (!refreshToken) return Promise.resolve(false);
+  refreshing ??= fetch(`${BASE_URL}/auth/refresh`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh_token: refreshToken }),
+  })
+    .then(async (res) => {
+      if (!res.ok) return false;
+      const data = await res.json();
+      localStorage.setItem("dayadapt_token", data.token);
+      localStorage.setItem("dayadapt_refresh_token", data.refresh_token);
+      return true;
+    })
+    .catch(() => false)
+    .finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+async function request(path, options = {}, retried = false) {
   const token = getToken();
 
   const headers = { ...options.headers };
@@ -27,10 +50,13 @@ async function request(path, options = {}) {
 
   // Token expired — clear session and redirect
   if (res.status === 401) {
-    const token = getToken();
-    if (token) {
+    const current = getToken();
+    if (current) {
+      // Token already replaced by a parallel request's refresh: just retry with it.
+      if (!retried && (current !== token || (await refreshSession()))) return request(path, options, true);
       // Only redirect if they had a token that expired
       localStorage.removeItem("dayadapt_token");
+      localStorage.removeItem("dayadapt_refresh_token");
       localStorage.removeItem("dayadapt_user");
       window.location.href = "/onboarding";
       return;

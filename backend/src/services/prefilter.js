@@ -13,6 +13,7 @@
 
 const { getAdminClient } = require('../config/supabase');
 const { toApiItem } = require('../utils/wardrobeMapper');
+const { wearCounts } = require('../utils/wearCounts');
 
 const db = () => getAdminClient();
 const DEBUG =
@@ -22,8 +23,6 @@ const DEBUG =
 
 const RAIN_PROBABILITY_THRESHOLD = 0.5;
 
-const MANDATORY_SLOTS = ['top_inner', 'bottom', 'footwear'];
-const OPTIONAL_SLOT = 'top_outer'; // present only when weather/occasion warrants
 const OPTIONAL_CATEGORIES = ['accessory'];
 
 const ACTIVITY_OCCASION_MAP = {
@@ -45,15 +44,6 @@ const OUTER_MAX_WEARS_PER_WEEK = 5;  // jackets, hoodies — repeat more freely
 function getOccasionFilter(activity) {
   if (!activity || typeof activity !== 'string') return null;
   return ACTIVITY_OCCASION_MAP[activity.trim().toLowerCase()] ?? null;
-}
-
-function getRecencyCutoff(todayISO, excludeLastNDays) {
-  const n = Math.max(0, Number.isFinite(excludeLastNDays) ? excludeLastNDays : DEFAULT_EXCLUDE_LAST_N_DAYS);
-  const base = typeof todayISO === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(todayISO.trim())
-    ? todayISO.trim() : null;
-  const d = base ? new Date(base + 'T12:00:00Z') : new Date();
-  d.setUTCDate(d.getUTCDate() - n);
-  return d.toISOString().slice(0, 10);
 }
 
 function toDateStr(val) {
@@ -116,8 +106,8 @@ function sortAndLimit(rows, allowedOccasions, limit, opts = {}) {
  */
 const MIN_CANDIDATES = 3;
 
-function applyWeeklyWearFilter(rows, maxWearsPerWeek) {
-  const fresh = rows.filter((r) => (r.times_worn_last_7_days ?? 0) < maxWearsPerWeek);
+function applyWeeklyWearFilter(rows, maxWearsPerWeek, date) {
+  const fresh = rows.filter((r) => wearCounts(r.wear_history, date).times_worn_last_7_days < maxWearsPerWeek);
   return fresh.length >= MIN_CANDIDATES ? fresh : rows;
 }
 
@@ -175,35 +165,35 @@ async function fetchByCategory(userId, category) {
 // ─────────────────────────────────────────────
 
 async function getTopInnerCandidates(userId, opts) {
-  const { occasionFilter, limitPerSlot, weather, activity } = opts;
+  const { occasionFilter, limitPerSlot, weather, activity, date } = opts;
   const rows = await fetchTopsByLayer(userId, 'inner');
   if (DEBUG) console.log(`[prefilter] slot=top_inner → ${rows.length} rows`);
 
   // Gym skips wear limit — athletic wear is meant to repeat
-  const filtered = activity === 'gym' ? rows : applyWeeklyWearFilter(rows, INNER_MAX_WEARS_PER_WEEK);
+  const filtered = activity === 'gym' ? rows : applyWeeklyWearFilter(rows, INNER_MAX_WEARS_PER_WEEK, date);
   const sorted = sortAndLimit(filtered, occasionFilter, limitPerSlot, { weather, slotKey: 'top_inner' });
   return mapToApiItems(sorted, 'top_inner');
 }
 
 async function getTopOuterCandidates(userId, opts) {
-  const { occasionFilter, limitPerSlot, weather } = opts;
+  const { occasionFilter, limitPerSlot, weather, date } = opts;
   const rows = await fetchTopsByLayer(userId, 'outer');
   if (DEBUG) console.log(`[prefilter] slot=top_outer → ${rows.length} rows`);
 
   // Outer layers repeat freely — only exclude once worn more than 5 times this week
-  const filtered = applyWeeklyWearFilter(rows, OUTER_MAX_WEARS_PER_WEEK);
+  const filtered = applyWeeklyWearFilter(rows, OUTER_MAX_WEARS_PER_WEEK, date);
   const sorted = sortAndLimit(filtered, occasionFilter, limitPerSlot, { weather, slotKey: 'top_outer' });
   return mapToApiItems(sorted, 'top_outer');
 }
 
 async function getBottomCandidates(userId, opts) {
-  const { occasionFilter, limitPerSlot, weather, activity } = opts;
+  const { occasionFilter, limitPerSlot, weather, activity, date } = opts;
   const rows = await fetchByCategory(userId, 'bottom');
   if (DEBUG) console.log(`[prefilter] slot=bottom → ${rows.length} rows`);
 
   // Skip wear limit for gym — athletic wear repeats freely
   const skipRecency = activity === 'gym';
-  const filtered = skipRecency ? rows : applyWeeklyWearFilter(rows, INNER_MAX_WEARS_PER_WEEK);
+  const filtered = skipRecency ? rows : applyWeeklyWearFilter(rows, INNER_MAX_WEARS_PER_WEEK, date);
   const sorted = sortAndLimit(filtered, occasionFilter, limitPerSlot, { weather, slotKey: 'bottom' });
   return mapToApiItems(sorted, 'bottom');
 }
@@ -258,7 +248,7 @@ async function getPreFilteredCandidates(userId, options = {}) {
 
   if (DEBUG) console.log('[prefilter] getPreFilteredCandidates', { userId, dateOpt, occasionFilter });
 
-  const opts = { occasionFilter, limitPerSlot, weather, activity: options.activity || null };
+  const opts = { occasionFilter, limitPerSlot, weather, activity: options.activity || null, date: dateOpt };
 
   const [top_inner, top_outer, bottom, footwear, optional] = await Promise.all([
     getTopInnerCandidates(userId, opts),
@@ -271,11 +261,4 @@ async function getPreFilteredCandidates(userId, options = {}) {
   return { top_inner, top_outer, bottom, footwear, optional };
 }
 
-module.exports = {
-  getPreFilteredCandidates,
-  getOccasionFilter,
-  getRecencyCutoff,
-  MANDATORY_SLOTS,
-  OPTIONAL_SLOT,
-  OPTIONAL_CATEGORIES,
-};
+module.exports = { getPreFilteredCandidates, applyWeeklyWearFilter };

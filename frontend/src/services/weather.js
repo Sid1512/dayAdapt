@@ -1,14 +1,15 @@
 export async function getWeather(lat, lon) {
   const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m,uv_index&hourly=temperature_2m,precipitation_probability&timezone=auto&forecast_days=1`;
   const res = await fetch(url);
-  const data = await res.json();
-  return data;
+  if (!res.ok) throw new Error(`Weather API error: ${res.status}`);
+  return await res.json();
 }
 
 export async function getAirQuality(lat, lon, currentTime) {
   try {
-    const url = `https://air-quality.api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&hourly=us_aqi,pollen_grass,pollen_tree,pollen_weed&timezone=auto&forecast_days=1`;
+    const url = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&hourly=us_aqi,grass_pollen,birch_pollen,ragweed_pollen&timezone=auto&forecast_days=1`;
     const res = await fetch(url);
+    if (!res.ok) throw new Error(`Air quality API error: ${res.status}`);
     const data = await res.json();
 
     const hourlyTime = Array.isArray(data?.hourly?.time) ? data.hourly.time : [];
@@ -23,17 +24,14 @@ export async function getAirQuality(lat, lon, currentTime) {
     const pick = (arr) => (Array.isArray(arr) && arr.length > idx ? arr[idx] : null);
     return {
       us_aqi: pick(data?.hourly?.us_aqi),
-      pollen_grass: pick(data?.hourly?.pollen_grass),
-      pollen_tree: pick(data?.hourly?.pollen_tree),
-      pollen_weed: pick(data?.hourly?.pollen_weed),
+      // Pollen in grains/m³; Open-Meteo only covers Europe, elsewhere these are null.
+      pollen_grass: pick(data?.hourly?.grass_pollen),
+      pollen_tree: pick(data?.hourly?.birch_pollen),
+      pollen_weed: pick(data?.hourly?.ragweed_pollen),
     };
   } catch {
-    return {
-      us_aqi: 72,
-      pollen_grass: 2,
-      pollen_tree: 1,
-      pollen_weed: 2,
-    };
+    // Unknown, not invented: the UI shows "—" and skips air/pollen nudges.
+    return { us_aqi: null, pollen_grass: null, pollen_tree: null, pollen_weed: null };
   }
 }
 
@@ -50,9 +48,13 @@ export function getWeatherDescription(code) {
 
 export function getUserLocation() {
   return new Promise((resolve, reject) => {
+    // Our own timer: some browsers never answer if the prompt is dismissed, and the
+    // API's `timeout` option doesn't count time spent waiting on the prompt.
+    const timer = setTimeout(() => reject(new Error("Location timed out")), 10000);
     navigator.geolocation.getCurrentPosition(
-      (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
-      (err) => reject(err)
+      (pos) => { clearTimeout(timer); resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }); },
+      (err) => { clearTimeout(timer); reject(err); },
+      { timeout: 8000, maximumAge: 10 * 60 * 1000 }
     );
   });
 }

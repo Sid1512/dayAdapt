@@ -48,8 +48,10 @@ Token-based. After login or register, send the token on every request.
 
 **Response `201`**
 ```json
-{ "user_id": "usr_abc123", "token": "eyJhbGci..." }
+{ "user_id": "usr_abc123", "token": "eyJhbGci...", "refresh_token": "v1.abc..." }
 ```
+
+If Supabase requires email confirmation, the account is created but no session is returned: `{ "user_id": "...", "token": null, "needs_confirmation": true }`.
 
 ---
 
@@ -62,8 +64,21 @@ Token-based. After login or register, send the token on every request.
 
 **Response `200`**
 ```json
-{ "user_id": "usr_abc123", "token": "eyJhbGci..." }
+{ "user_id": "usr_abc123", "token": "eyJhbGci...", "refresh_token": "v1.abc..." }
 ```
+
+---
+
+### `POST /auth/refresh` — Public
+
+Access tokens expire after about an hour. Exchange the refresh token for a new pair (the old refresh token stops working).
+
+**Request**
+```json
+{ "refresh_token": "v1.abc..." }
+```
+
+**Response `200`** — same shape as login. **`401`** if the refresh token is invalid or expired.
 
 ---
 
@@ -252,7 +267,7 @@ Update name, layer, or tags. Send only fields to update.
 
 ### `POST /wear-log`
 
-Log what the user is wearing. If a log already exists for this date, item IDs are merged and the new activity is appended to the activities array. Wear counts are only incremented for newly added items.
+Log what the user is wearing. There is one log per user per date: if it exists, item IDs are merged and the new activity is appended to the activities array. Wear counts are only incremented for newly added items. IDs that aren't in the user's wardrobe are ignored. Returns `409 ALREADY_LOGGING` if a parallel request created that day's log at the same moment.
 
 **Request**
 ```json
@@ -363,7 +378,7 @@ Pre-filtered candidate items per slot.
 
 ### `POST /recommendations`
 
-Generate a daily outfit recommendation.
+Generate a daily outfit recommendation. `activity` must be one of `casual`, `work`, `gym`, `party` (anything else is treated as `casual`); `date` is accepted only within one day of the server's date (otherwise today). Counts toward the daily AI limit (see `DAILY_LIMIT`).
 
 **Request**
 ```json
@@ -509,6 +524,9 @@ Generate a daily outfit recommendation.
 | `ITEM_NOT_FOUND` | 404 | Wardrobe item does not exist |
 | `NOT_FOUND` | 404 | Wear log entry does not exist |
 | `VALIDATION_ERROR` | 400 | Request body failed validation |
+| `DEMO_READ_ONLY` | 403 | The demo account can't change data |
+| `ALREADY_LOGGING` | 409 | That day's wear log was created by a parallel request |
+| `DAILY_LIMIT` | 429 | Daily cap on AI calls (`/wardrobe/scan`, `/recommendations`) reached |
 | `INTERNAL_ERROR` | 500 | Unexpected server error |
 
 ---

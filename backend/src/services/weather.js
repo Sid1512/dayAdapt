@@ -92,4 +92,4 @@ function round(n, d) {
   return Math.round(Number(n) * m) / m;
 }
 
-module.exports = { getWeatherForRecommendation, RAIN_SNOW_CODES };
+module.exports = { getWeatherForRecommendation };

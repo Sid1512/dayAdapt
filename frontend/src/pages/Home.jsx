@@ -47,6 +47,7 @@ export default function Home() {
   const [feedback, setFeedback] = useState(null);
   const [activeTab, setActiveTab] = useState("outfit");
   const [wearLogged, setWearLogged] = useState(false);
+  const [logging, setLogging] = useState(false);
   const todayDate = locationDate(weather?.current?.time, weather?.timezone);
 
   const wardrobeSignature = useMemo(() => {
@@ -295,8 +296,9 @@ export default function Home() {
   }
 
   async function handleLogWear() {
-    if (!recommendation) return;
+    if (!recommendation || logging) return;
     if (isDemo) { notifyDemoReadOnly(); return; }
+    setLogging(true);
     try {
       const optionalItems = selectedOutfit.optional?.length
         ? selectedOutfit.optional
@@ -334,6 +336,8 @@ export default function Home() {
         type: "error",
         message: err?.message || "Failed to log outfit. Try again.",
       });
+    } finally {
+      setLogging(false);
     }
   }
 
@@ -423,11 +427,12 @@ export default function Home() {
       });
     }
 
-    if (pollenMax >= 2) {
+    // grains/m³: roughly 20+ is noticeable for allergy sufferers, 50+ is high
+    if (pollenMax >= 20) {
       insights.push({
         type: "pollen",
-        severity: pollenMax >= 3 ? "warning" : "info",
-        message: `Pollen is elevated (${pollenMax.toFixed(1)}). Consider a mask if you have allergies.`,
+        severity: pollenMax >= 50 ? "warning" : "info",
+        message: `Pollen is elevated (${Math.round(pollenMax)} grains/m³). Consider a mask if you have allergies.`,
       });
     }
 
@@ -557,11 +562,13 @@ export default function Home() {
             <div className="text-center">
               <p className={`${textFaint} text-xs`}>Pollen</p>
               <p className={`${text} text-sm font-medium`}>
-                {Math.max(
-                  Number(environmental.pollen_grass || 0),
-                  Number(environmental.pollen_tree || 0),
-                  Number(environmental.pollen_weed || 0)
-                ).toFixed(1)}
+                {[environmental.pollen_grass, environmental.pollen_tree, environmental.pollen_weed].some((v) => v != null)
+                  ? Math.max(
+                      Number(environmental.pollen_grass || 0),
+                      Number(environmental.pollen_tree || 0),
+                      Number(environmental.pollen_weed || 0)
+                    ).toFixed(0)
+                  : "—"}
               </p>
             </div>
           </div>
@@ -779,9 +786,10 @@ export default function Home() {
                 <p className={`${textMuted} text-sm mb-3 text-center`}>Wearing this today?</p>
                 <button
                   onClick={handleLogWear}
-                  className={`w-full ${isDark ? "bg-white text-blue-900" : "bg-gray-900 text-white"} font-bold py-3 rounded-xl transition-all`}
+                  disabled={logging}
+                  className={`w-full ${isDark ? "bg-white text-blue-900" : "bg-gray-900 text-white"} font-bold py-3 rounded-xl transition-all disabled:opacity-60`}
                 >
-                  ✅ Log Today's Outfit
+                  {logging ? "Logging…" : "✅ Log Today's Outfit"}
                 </button>
                 {feedback?.message && (
                   <p

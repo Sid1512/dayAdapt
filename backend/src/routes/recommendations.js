@@ -1,6 +1,8 @@
 const express = require('express');
-const { nanoid } = require('nanoid');
+const { randomBytes } = require('crypto');
 const { authMiddleware, allowDemo } = require('../middleware/auth');
+const { takeClaudeCall, tooManyClaudeCalls } = require('../middleware/claudeLimit');
+const { shiftDate } = require('../utils/wearCounts');
 const { getPreFilteredCandidates } = require('../services/prefilter');
 const { getWeatherForRecommendation } = require('../services/weather');
 const { recommendOutfit } = require('../services/recommendationLLM');
@@ -13,6 +15,7 @@ const router = express.Router();
 const DEMO_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const DEMO_CACHE_MAX = 500;
 const demoCache = new Map();
+const ACTIVITIES = new Set(['casual', 'work', 'gym', 'party']);
 
 function demoCacheKey(date, activity, lat, lon) {
   const area = lat != null && lon != null && !Number.isNaN(lat) && !Number.isNaN(lon)
@@ -34,33 +37,6 @@ function getDemoCached(key) {
 function setDemoCached(key, body) {
   if (demoCache.size >= DEMO_CACHE_MAX) demoCache.delete(demoCache.keys().next().value);
   demoCache.set(key, { at: Date.now(), body });
-}
-
-/**
- * Ensure mandatory slots (top_inner, bottom, footwear) are filled when candidates exist.
- * top_outer is optional — left as-is.
- */
-function ensureMandatorySlots(outfit, candidates) {
-  const out = {
-    ...outfit,
-    optional: outfit.optional || [],
-  };
-
-  for (const slot of ['top_inner', 'bottom', 'footwear']) {
-    const list = candidates[slot] || [];
-    if (list.length === 0) continue;
-    const current = out[slot]?.item_id;
-    const valid = current && list.some((c) => c.item_id === current);
-    if (valid) continue;
-    const first = list[0];
-    out[slot] = {
-      item_id: first.item_id,
-      name: first.name,
-      reason: 'Best available option from your wardrobe for this slot.',
-    };
-  }
-
-  return out;
 }
 
 /**
@@ -175,8 +151,8 @@ router.get('/candidates', authMiddleware, async (req, res) => {
       ...(weather ? { weather } : {}),
     });
   } catch (err) {
-    console.error('GET /recommendations/candidates error:', err.message);
-    return res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message, status: 500 } });
+    console.error('GET /recommendations/candidates error:', err);
+    return res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Failed to load candidates', status: 500 } });
   }
 });
 
@@ -185,9 +161,13 @@ router.post('/', allowDemo, authMiddleware, async (req, res) => {
   try {
     const userId = req.userId;
     const body = req.body || {};
+    const serverToday = new Date().toISOString().slice(0, 10);
     const date = body.date ? String(body.date).trim().slice(0, 10) : '';
-    const dateOpt = /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : new Date().toISOString().slice(0, 10);
-    const activity = body.activity ? String(body.activity).trim() : undefined;
+    // Only today ±1 (time zones): any other date would just be a fresh, uncached Claude call.
+    const dateOpt = /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= shiftDate(serverToday, -1) && date <= shiftDate(serverToday, 1)
+      ? date : serverToday;
+    const rawActivity = String(body.activity || '').trim().toLowerCase();
+    const activity = ACTIVITIES.has(rawActivity) ? rawActivity : 'casual';
     const location = body.location && typeof body.location === 'object' ? body.location : null;
     const lat = location?.lat != null ? parseFloat(location.lat) : null;
     const lon = location?.lon != null ? parseFloat(location.lon) : null;
@@ -198,6 +178,8 @@ router.post('/', allowDemo, authMiddleware, async (req, res) => {
       if (cached) return res.json(cached);
     }
 
+    if (!takeClaudeCall(userId, req.isDemo)) return tooManyClaudeCalls(res);
+
     let weather = null;
     if (lat != null && lon != null && !Number.isNaN(lat) && !Number.isNaN(lon)) {
       try { weather = await getWeatherForRecommendation(lat, lon); }
@@ -206,14 +188,13 @@ router.post('/', allowDemo, authMiddleware, async (req, res) => {
 
     const candidates = await getPreFilteredCandidates(userId, { activity, date: dateOpt, weather });
 
-    let { outfit, accessories, explanation, alternatives, health_insights, activities } =
+    const { outfit, accessories, explanation, alternatives, health_insights, activities } =
       await recommendOutfit({ candidates, weather, activity, date: dateOpt });
 
-    outfit = ensureMandatorySlots(outfit || {}, candidates);
     const readiness_score = computeReadinessScore(outfit, candidates, weather);
 
     const responseBody = {
-      recommendation_id: `rec_${nanoid(12)}`,
+      recommendation_id: `rec_${randomBytes(9).toString('base64url')}`,
       date: dateOpt,
       outfit,
       accessories: accessories || [],
@@ -227,8 +208,8 @@ router.post('/', allowDemo, authMiddleware, async (req, res) => {
     if (cacheKey) setDemoCached(cacheKey, responseBody);
     return res.json(responseBody);
   } catch (err) {
-    console.error('POST /recommendations error:', err.message, err.stack);
-    return res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message, status: 500 } });
+    console.error('POST /recommendations error:', err);
+    return res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Failed to build a recommendation', status: 500 } });
   }
 });
 

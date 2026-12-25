@@ -9,29 +9,34 @@ const SESSION_UI_KEYS = [
   "dayadapt_manual_picks_v1",
 ];
 
-export async function register({ email, password, name }) {
-  const data = await api.post("/auth/register", { email, password, name });
+export function saveSession(data) {
   localStorage.setItem("dayadapt_token", data.token);
   localStorage.setItem("dayadapt_user_id", data.user_id);
+  if (data.refresh_token) localStorage.setItem("dayadapt_refresh_token", data.refresh_token);
+}
+
+export async function register({ email, password, name }) {
+  const data = await api.post("/auth/register", { email, password, name });
+  if (!data.token) throw new Error("Account created. Check your email to confirm it, then log in.");
+  saveSession(data);
   return data;
 }
 
 export async function login({ email, password }) {
   const data = await api.post("/auth/login", { email, password });
-  localStorage.setItem("dayadapt_token", data.token);
-  localStorage.setItem("dayadapt_user_id", data.user_id);
+  saveSession(data);
   return data;
 }
 
 export async function loginDemo() {
   const data = await api.post("/auth/demo", {});
-  localStorage.setItem("dayadapt_token", data.token);
-  localStorage.setItem("dayadapt_user_id", data.user_id);
+  saveSession(data);
   return data;
 }
 
 export function logout() {
   localStorage.removeItem("dayadapt_token");
+  localStorage.removeItem("dayadapt_refresh_token");
   localStorage.removeItem("dayadapt_user_id");
   localStorage.removeItem("dayadapt_user");
   SESSION_UI_KEYS.forEach((key) => localStorage.removeItem(key));
