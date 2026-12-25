@@ -22,7 +22,7 @@ A weather-aware outfit recommendation app that learns your wardrobe and suggests
 
 **Health Nudges** — High UV, rain probability, temperature drops, AQI, and pollen levels generate contextual callouts alongside the outfit.
 
-**Demo Mode** — A "Try Demo" button on the welcome screen logs into a pre-seeded demo account. All write operations are blocked in demo mode so the demo data stays intact. A banner is shown on every page while in demo mode.
+**Demo Mode** — Visiting `/demo` (or clicking "Try the live demo" on the welcome screen) signs straight into a shared demo account with a sample wardrobe and recent outfit history. The demo is read-only: the API rejects every change from the demo account, and the UI shows a notice instead. Outfit recommendations still work, and the server caches them per day, occasion and area so visitors share a single Claude call. The demo's wear history regenerates automatically when it goes stale, so the history and insights pages never sit empty.
 
 ---
 
@@ -64,6 +64,20 @@ All dates use the user's location timezone derived from Open-Meteo's `current.ti
 
 ---
 
-## Demo Flow (Upcoming)
+## Running Locally
 
-Click "Try Demo" on the welcome screen → loads a pre-seeded wardrobe with items across all categories → get a real outfit recommendation for your current weather → explore history and insights → click "Exit Demo" to return to the welcome screen.
+1. Create a Supabase project, run [`supabase/schema.sql`](supabase/schema.sql) in its SQL editor, and create a public storage bucket named `scans`.
+2. Copy `backend/.env.example` to `backend/.env` and fill in the Supabase keys, your Anthropic API key, and `DEMO_EMAIL` / `DEMO_PASSWORD`.
+3. Copy `frontend/.env.example` to `frontend/.env`.
+4. Start both apps:
+   ```bash
+   cd backend && npm install && npm run dev      # http://localhost:3000
+   cd frontend && npm install && npm run dev     # http://localhost:5173
+   ```
+5. Create the demo account and its sample data:
+   ```bash
+   cd backend
+   npm run seed:demo -- --images ../demo-images   # tag clothing photos with Claude Vision
+   # or: npm run seed:demo -- --copy-from you@example.com   (copy an existing account's wardrobe)
+   ```
+   Then open http://localhost:5173/demo.

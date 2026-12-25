@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect } from "react";
 import { getProfile } from "../services/user";
 import { getWardrobe } from "../services/wardrobe";
 import { getWeather, getAirQuality, getUserLocation, reverseGeocode } from "../services/weather";
-import { isLoggedIn, logout } from "../services/auth";
+import { isLoggedIn, logout, loginDemo } from "../services/auth";
 
 const AppContext = createContext();
 
@@ -119,6 +119,16 @@ export function AppProvider({ children }) {
     }
   }
 
+  // Sign in to the shared read-only demo account. Throws if it isn't available.
+  async function startDemo() {
+    logout();
+    await loginDemo();
+    const profile = await getProfile();
+    const wardrobeData = await getWardrobe();
+    setWardrobe(wardrobeData.items || []);
+    setUser(profile);
+  }
+
   function handleLogout() {
     logout();
     setUser(null);
@@ -129,6 +139,8 @@ export function AppProvider({ children }) {
     <AppContext.Provider
       value={{
         user,
+        isDemo: Boolean(user?.is_demo),
+        startDemo,
         setUser,
         weather,
         wardrobe,

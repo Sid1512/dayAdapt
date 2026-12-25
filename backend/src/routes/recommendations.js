@@ -1,11 +1,40 @@
 const express = require('express');
 const { nanoid } = require('nanoid');
-const { authMiddleware } = require('../middleware/auth');
+const { authMiddleware, allowDemo } = require('../middleware/auth');
 const { getPreFilteredCandidates } = require('../services/prefilter');
 const { getWeatherForRecommendation } = require('../services/weather');
 const { recommendOutfit } = require('../services/recommendationLLM');
 
 const router = express.Router();
+
+// The demo account's wardrobe never changes, so one recommendation per
+// date + occasion + area serves every visitor in that area and keeps
+// Claude calls bounded. Areas are whole degrees of lat/lon (~100 km).
+const DEMO_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const DEMO_CACHE_MAX = 500;
+const demoCache = new Map();
+
+function demoCacheKey(date, activity, lat, lon) {
+  const area = lat != null && lon != null && !Number.isNaN(lat) && !Number.isNaN(lon)
+    ? `${Math.round(lat)},${Math.round(lon)}`
+    : 'none';
+  return `${date}|${activity || 'casual'}|${area}`;
+}
+
+function getDemoCached(key) {
+  const hit = demoCache.get(key);
+  if (!hit) return null;
+  if (Date.now() - hit.at > DEMO_CACHE_TTL_MS) {
+    demoCache.delete(key);
+    return null;
+  }
+  return hit.body;
+}
+
+function setDemoCached(key, body) {
+  if (demoCache.size >= DEMO_CACHE_MAX) demoCache.delete(demoCache.keys().next().value);
+  demoCache.set(key, { at: Date.now(), body });
+}
 
 /**
  * Ensure mandatory slots (top_inner, bottom, footwear) are filled when candidates exist.
@@ -152,7 +181,7 @@ router.get('/candidates', authMiddleware, async (req, res) => {
 });
 
 // POST /api/v1/recommendations
-router.post('/', authMiddleware, async (req, res) => {
+router.post('/', allowDemo, authMiddleware, async (req, res) => {
   try {
     const userId = req.userId;
     const body = req.body || {};
@@ -162,6 +191,12 @@ router.post('/', authMiddleware, async (req, res) => {
     const location = body.location && typeof body.location === 'object' ? body.location : null;
     const lat = location?.lat != null ? parseFloat(location.lat) : null;
     const lon = location?.lon != null ? parseFloat(location.lon) : null;
+
+    const cacheKey = req.isDemo ? demoCacheKey(dateOpt, activity, lat, lon) : null;
+    if (cacheKey) {
+      const cached = getDemoCached(cacheKey);
+      if (cached) return res.json(cached);
+    }
 
     let weather = null;
     if (lat != null && lon != null && !Number.isNaN(lat) && !Number.isNaN(lon)) {
@@ -177,7 +212,7 @@ router.post('/', authMiddleware, async (req, res) => {
     outfit = ensureMandatorySlots(outfit || {}, candidates);
     const readiness_score = computeReadinessScore(outfit, candidates, weather);
 
-    return res.json({
+    const responseBody = {
       recommendation_id: `rec_${nanoid(12)}`,
       date: dateOpt,
       outfit,
@@ -188,7 +223,9 @@ router.post('/', authMiddleware, async (req, res) => {
       activities: activities || [],
       readiness_score,
       ...(weather ? { weather } : {}),
-    });
+    };
+    if (cacheKey) setDemoCached(cacheKey, responseBody);
+    return res.json(responseBody);
   } catch (err) {
     console.error('POST /recommendations error:', err.message, err.stack);
     return res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: err.message, status: 500 } });

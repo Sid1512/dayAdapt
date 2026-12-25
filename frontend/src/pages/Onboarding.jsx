@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useApp } from "../context/AppContext";
 import { useTheme } from "../App";
 import { login, register } from "../services/auth";
@@ -9,8 +10,11 @@ const STEPS = ["welcome", "basic", "body", "preferences"];
 export default function Onboarding() {
   const { fetchUserAndWardrobe } = useApp();
   const { isDark } = useTheme();
-  const [mode, setMode] = useState("welcome"); // welcome | login | register
-  const [step, setStep] = useState(0);
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const startInRegister = searchParams.get("mode") === "register";
+  const [mode, setMode] = useState(startInRegister ? "register" : "welcome"); // welcome | login | register
+  const [step, setStep] = useState(startInRegister ? 1 : 0);
   const [error, setError] = useState("");
   const [authLoading, setAuthLoading] = useState(false);
 
@@ -201,6 +205,12 @@ export default function Onboarding() {
                 className={`w-full ${btnOutline} font-bold py-4 rounded-2xl text-lg transition-all`}
               >
                 Create Account
+              </button>
+              <button
+                onClick={() => navigate("/demo")}
+                className={`w-full border-2 border-dashed ${isDark ? "border-white/40 text-white hover:bg-white/10" : "border-black/30 text-gray-900 hover:bg-black/5"} font-semibold py-4 rounded-2xl transition-all`}
+              >
+                ✨ Try the live demo, no sign-up
               </button>
             </div>
           </div>

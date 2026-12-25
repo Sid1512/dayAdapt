@@ -3,7 +3,7 @@
  * Slots: top_inner (mandatory), top_outer (optional), bottom, footwear, accessories (text only).
  */
 
-const Anthropic = require('@anthropic-ai/sdk').default;
+const { askClaude } = require('../config/anthropic');
 
 const SCHEMA = `
 Respond with exactly one JSON object (no markdown, no code fence) with this shape:
@@ -37,9 +37,6 @@ Rules:
 
 async function recommendOutfit(opts) {
   const { candidates, weather, activity, date } = opts;
-  const apiKey = process.env.ANTHROPIC_API_KEY || process.env.CLAUDE_API_KEY;
-  if (!apiKey) throw new Error('ANTHROPIC_API_KEY or CLAUDE_API_KEY is required');
-
   // Build candidate context for LLM
   const parts = [];
   parts.push('Pre-filtered wardrobe candidates by slot. Pick one per mandatory slot.');
@@ -85,23 +82,10 @@ async function recommendOutfit(opts) {
     optional: (candidates.optional || []).length,
   });
 
-  const anthropic = new Anthropic({ apiKey });
-  const response = await anthropic.messages.create({
-    model: 'claude-sonnet-4-20250514',
-    max_tokens: 1200,
-    messages: [
-      {
-        role: 'user',
-        content: `${context}\n\nCandidates:\n${parts.join('\n')}\n\n${SCHEMA}`,
-      },
-    ],
+  const text = await askClaude({
+    effort: 'medium',
+    content: `${context}\n\nCandidates:\n${parts.join('\n')}\n\n${SCHEMA}`,
   });
-
-  const text =
-    response.content &&
-    response.content.find((b) => b.type === 'text') &&
-    response.content.find((b) => b.type === 'text').text;
-  if (!text) throw new Error('No text in Claude recommendation response');
 
   const jsonStr = text.replace(/^```json?\s*|\s*```$/g, '').trim();
   let parsed;

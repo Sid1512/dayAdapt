@@ -4,7 +4,9 @@ import Home from "./pages/Home";
 import Profile from "./pages/Profile";
 import Wardrobe from "./pages/Wardrobe";
 import Onboarding from "./pages/Onboarding";
+import DemoEntry from "./pages/DemoEntry";
 import Navbar from "./components/Navbar";
+import DemoBanner from "./components/DemoBanner";
 import WeatherBackground from "./components/WeatherBackground";
 import { createContext, useContext } from "react";
 
@@ -39,7 +41,7 @@ function getWeatherTheme(weatherCode, temp) {
 }
 
 function AppRoutes() {
-  const { user, loading, weather } = useApp();
+  const { user, isDemo, loading, weather } = useApp();
   const weatherCode = weather?.current?.weather_code;
   const temp = weather?.current?.temperature_2m;
   const { bg: bgTheme, isDark } = getWeatherTheme(weatherCode, temp);
@@ -61,8 +63,10 @@ function AppRoutes() {
       <div className={`min-h-screen bg-gradient-to-br ${bgTheme} transition-all duration-1000 relative`}>
         <WeatherBackground weatherCode={weatherCode} temp={temp} />
         <div className="relative z-10">
+          {isDemo && <DemoBanner />}
           {user && <Navbar />}
           <Routes>
+            <Route path="/demo" element={<DemoEntry />} />
             <Route path="/onboarding" element={!user ? <Onboarding /> : <Navigate to="/" />} />
             <Route path="/" element={user ? <Home /> : <Navigate to="/onboarding" />} />
             <Route path="/wardrobe" element={user ? <Wardrobe /> : <Navigate to="/onboarding" />} />

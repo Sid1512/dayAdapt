@@ -30,7 +30,8 @@ create table if not exists wardrobe_items (
   tags                    jsonb not null default '{}',
   times_worn_last_7_days  int  not null default 0 check (times_worn_last_7_days >= 0),
   times_worn_last_30_days int  not null default 0 check (times_worn_last_30_days >= 0),
-  last_worn_date          date check (last_worn_date <= current_date),
+  -- +1 day: dates are the user's local date, which can be ahead of the DB's UTC date
+  last_worn_date          date check (last_worn_date <= current_date + 1),
   wear_history            jsonb not null default '[]',
   added_at                timestamptz not null default now()
 );
@@ -45,12 +46,23 @@ create table if not exists wear_logs (
   id         text primary key,
   user_id    uuid not null references auth.users(id) on delete cascade,
   date       date not null check (date <= current_date + interval '1 day'),
-  activity   text check (activity is null or activity in ('casual', 'work', 'gym', 'party')),
+  -- occasions logged that day, e.g. ["work", "gym"]
+  activities jsonb not null default '[]',
   item_ids   jsonb not null default '[]',
   created_at timestamptz not null default now()
 );
 
 create index if not exists wear_logs_user_date_idx on wear_logs(user_id, date desc);
+
+-- ============================================================
+-- Upgrades for databases created from an older version of this file
+-- (safe to run on a new database too)
+-- ============================================================
+
+alter table wear_logs add column if not exists activities jsonb not null default '[]';
+alter table wardrobe_items drop constraint if exists wardrobe_items_last_worn_date_check;
+alter table wardrobe_items add constraint wardrobe_items_last_worn_date_check
+  check (last_worn_date <= current_date + 1);
 
 -- ============================================================
 -- Auto-update updated_at on profiles
@@ -77,12 +89,15 @@ alter table profiles       enable row level security;
 alter table wardrobe_items enable row level security;
 alter table wear_logs      enable row level security;
 
+drop policy if exists "profiles: own row" on profiles;
 create policy "profiles: own row" on profiles
   for all using (auth.uid() = id);
 
+drop policy if exists "wardrobe: own items" on wardrobe_items;
 create policy "wardrobe: own items" on wardrobe_items
   for all using (auth.uid() = user_id);
 
+drop policy if exists "wear_logs: own logs" on wear_logs;
 create policy "wear_logs: own logs" on wear_logs
   for all using (auth.uid() = user_id);
 

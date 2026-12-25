@@ -38,6 +38,7 @@ router.get('/profile', authMiddleware, async (req, res) => {
       email: data.email || '',
       location: data.location || null,
       preferences: defaultPreferences(data.preferences),
+      is_demo: Boolean(req.isDemo),
     });
   } catch (err) {
     return res.status(500).json({
@@ -91,6 +92,7 @@ router.patch('/profile', authMiddleware, async (req, res) => {
       email: next.email || '',
       location: next.location || null,
       preferences: defaultPreferences(next.preferences),
+      is_demo: Boolean(req.isDemo),
     });
   } catch (err) {
     return res.status(500).json({

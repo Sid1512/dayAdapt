@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useApp } from "../context/AppContext";
+import { notifyDemoReadOnly } from "../services/demo";
 import { useTheme } from "../App";
 import { addWardrobeItem, deleteWardrobeItem, scanItem, updateWardrobeItem } from "../services/wardrobe";
 
 export default function Wardrobe() {
-  const { wardrobe, refreshWardrobe } = useApp();
+  const { wardrobe, refreshWardrobe, isDemo } = useApp();
   const { isDark } = useTheme();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -56,6 +57,7 @@ export default function Wardrobe() {
 
   async function handleSaveEdit() {
     if (!editItem) return;
+    if (isDemo) { notifyDemoReadOnly(); return; }
     setEditSaving(true);
     try {
       await updateWardrobeItem(editItem.item_id, {
@@ -132,6 +134,7 @@ export default function Wardrobe() {
   }
 
   async function handleDelete(itemId) {
+    if (isDemo) { notifyDemoReadOnly(); return; }
     if (!confirm("Remove this item from your wardrobe?")) return;
     setDeleting(itemId);
     try {
@@ -226,7 +229,7 @@ export default function Wardrobe() {
           </div>
 
           <button
-            onClick={() => fileRef.current?.click()}
+            onClick={() => (isDemo ? notifyDemoReadOnly() : fileRef.current?.click())}
             className={`w-full ${addBtn} font-bold py-4 rounded-2xl mb-4 flex items-center justify-center gap-2 transition-all`}
           >
             <span className="text-xl">📸</span> Add Wardrobe Item

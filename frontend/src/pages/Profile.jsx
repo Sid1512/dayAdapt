@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useApp } from "../context/AppContext";
+import { notifyDemoReadOnly } from "../services/demo";
 import { locationDate } from "../services/weather";
 import { useTheme } from "../App";
 import { getWardrobeUtilization } from "../services/insights";
@@ -11,7 +12,7 @@ const OCCASIONS = ["casual", "work", "gym", "party"];
 const OCCASION_LABELS = { casual: "Casual", work: "Work", gym: "Gym", party: "Party" };
 
 export default function Profile() {
-  const { user, wardrobe, weather, handleLogout, refreshWardrobe } = useApp();
+  const { user, wardrobe, weather, handleLogout, refreshWardrobe, isDemo } = useApp();
   const { isDark } = useTheme();
 
   const [activeSection, setActiveSection] = useState("insights");
@@ -75,6 +76,7 @@ export default function Profile() {
   }
 
   async function handleRemoveItem(logId, itemId) {
+    if (isDemo) { notifyDemoReadOnly(); return; }
     try {
       const result = await removeItemFromLog(logId, itemId);
       setOutfitHistory((prev) =>
@@ -106,6 +108,7 @@ export default function Profile() {
 
   async function handleSaveEdit() {
     if (!editItem) return;
+    if (isDemo) { notifyDemoReadOnly(); return; }
     setEditSaving(true);
     try {
       await updateWardrobeItem(editItem.item_id, {
@@ -172,7 +175,7 @@ export default function Profile() {
       <div className="flex justify-between items-center mb-6">
         <h1 className={`${text} text-2xl font-bold`}>Profile</h1>
         <button onClick={handleLogout} className="text-white/40 text-sm hover:text-white transition-all">
-          Sign out
+          {isDemo ? "Exit demo" : "Sign out"}
         </button>
       </div>
 

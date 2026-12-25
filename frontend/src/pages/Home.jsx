@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useApp } from "../context/AppContext";
+import { notifyDemoReadOnly } from "../services/demo";
 import { getWeatherDescription, locationDate } from "../services/weather";
 import { getRecommendation } from "../services/recommendations";
 import { logWear } from "../services/wearLog";
@@ -20,7 +21,7 @@ const HOME_STATE_KEY = "dayadapt_home_state_v1";
 const MANUAL_PICKS_KEY = "dayadapt_manual_picks_v1";
 
 export default function Home() {
-  const { user, weather, wardrobe, location, locationName } = useApp();
+  const { user, weather, wardrobe, location, locationName, isDemo } = useApp();
   const { isDark } = useTheme();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -295,6 +296,7 @@ export default function Home() {
 
   async function handleLogWear() {
     if (!recommendation) return;
+    if (isDemo) { notifyDemoReadOnly(); return; }
     try {
       const optionalItems = selectedOutfit.optional?.length
         ? selectedOutfit.optional

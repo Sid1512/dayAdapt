@@ -96,7 +96,7 @@ router.post('/', authMiddleware, async (req, res) => {
         .eq('user_id', userId);
 
       if (items && items.length > 0) {
-        await Promise.all(
+        const results = await Promise.all(
           items.map((item) => {
             const { times_worn_last_7_days, times_worn_last_30_days, wear_history } =
               computeRollingCounts(item.wear_history || [], logDate);
@@ -105,6 +105,8 @@ router.post('/', authMiddleware, async (req, res) => {
             return db().from('wardrobe_items').update(update).eq('id', item.id);
           })
         );
+        const failed = results.find((r) => r.error);
+        if (failed) throw new Error(`Failed to update wear counts: ${failed.error.message}`);
       }
     }
 
