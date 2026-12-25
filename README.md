@@ -1,4 +1,4 @@
-# DayAdapt
+# [DayAdapt](https://dayadapt.vercel.app/demo)
 
 A weather-aware outfit recommendation app that learns your wardrobe and suggests daily outfits based on real-time weather, your activity, and wear history.
 
