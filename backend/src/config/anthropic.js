@@ -18,11 +18,12 @@ function getAnthropic() {
  * Thinking is always on for current models and its tokens count toward
  * max_tokens, so the cap is generous; `effort` controls how hard it thinks.
  */
-async function askClaude({ content, effort = 'medium' }) {
+async function askClaude({ content, effort = 'medium', schema = null }) {
   const response = await getAnthropic().beta.messages.create({
     model: CLAUDE_MODEL,
     max_tokens: 16000,
-    output_config: { effort },
+    // With a schema, the API holds the reply to it (structured outputs).
+    output_config: schema ? { effort, format: { type: 'json_schema', schema } } : { effort },
     messages: [{ role: 'user', content }],
   });
 
@@ -32,7 +33,11 @@ async function askClaude({ content, effort = 'medium' }) {
   if (response.stop_reason === 'max_tokens') {
     throw new Error('Claude response was cut off (max_tokens reached)');
   }
-  const text = response.content.find((b) => b.type === 'text')?.text;
+  if (response.stop_reason === 'schema_enforcement_failed') {
+    throw new Error('Claude reply did not match the schema');
+  }
+  // Structured output puts the JSON in the last text block.
+  const text = response.content.filter((b) => b.type === 'text').pop()?.text;
   if (!text) throw new Error('No text in Claude response');
   return text;
 }

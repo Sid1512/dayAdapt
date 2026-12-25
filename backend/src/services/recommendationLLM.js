@@ -24,7 +24,7 @@ Respond with exactly one JSON object (no markdown, no code fence) with this shap
 
 Rules:
 - top_inner (MANDATORY): always pick one from candidates when they exist. This is the base layer (t-shirt, shirt, blouse).
-- top_outer (OPTIONAL): only include when weather is cold (feels_like < 16°C), rainy, or the occasion calls for it (work, party). Pick from top_outer candidates. Omit entirely in warm weather.
+- top_outer (OPTIONAL, null when not needed): only include when weather is cold (feels_like < 16°C), rainy, or the occasion calls for it (work, party). Pick from top_outer candidates. Set it to null in warm weather.
 - bottom (MANDATORY): always pick one from candidates when they exist.
 - footwear (MANDATORY): always pick one from candidates when they exist. Shoes repeat freely: choose them on weather and occasion only, and don't mention wear history in their reason.
 - IMPORTANT for gym activity: the user is exercising indoors. Prioritise occasion match (athletic-tagged items) over warmth — they do not need warm clothing for the workout itself. Use accessories to handle the commute: suggest a warm outer layer if weather is cold, a waterproof outer layer if rainy, or both if cold and rainy.
@@ -35,6 +35,64 @@ Rules:
 - health_insights: 0-4 short messages.
 - activities: exactly 3-4 short suggestions (under 10 words each) tailored to weather + occasion.
 `;
+
+const str = { type: 'string' };
+const ITEM = {
+  type: 'object',
+  properties: { item_id: str, name: str, reason: str },
+  required: ['item_id', 'name', 'reason'],
+  additionalProperties: false,
+};
+const orNull = (schema) => ({ anyOf: [schema, { type: 'null' }] });
+
+// Held by the API (structured outputs), so every field arrives with the right type.
+const RESPONSE_SCHEMA = {
+  type: 'object',
+  properties: {
+    outfit: {
+      type: 'object',
+      properties: {
+        top_inner: orNull(ITEM),
+        top_outer: orNull(ITEM),
+        bottom: orNull(ITEM),
+        footwear: orNull(ITEM),
+        optional: { type: 'array', items: ITEM },
+      },
+      required: ['top_inner', 'top_outer', 'bottom', 'footwear', 'optional'],
+      additionalProperties: false,
+    },
+    accessories: { type: 'array', items: str },
+    explanation: str,
+    alternatives: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          replaces: { type: 'string', enum: ['top_inner', 'top_outer', 'bottom', 'footwear'] },
+          item_id: str, name: str, reason: str,
+        },
+        required: ['replaces', 'item_id', 'name', 'reason'],
+        additionalProperties: false,
+      },
+    },
+    health_insights: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          type: { type: 'string', enum: ['thermal', 'uv', 'rain', 'activity', 'other'] },
+          severity: { type: 'string', enum: ['info', 'warning'] },
+          message: str,
+        },
+        required: ['type', 'severity', 'message'],
+        additionalProperties: false,
+      },
+    },
+    activities: { type: 'array', items: str },
+  },
+  required: ['outfit', 'accessories', 'explanation', 'alternatives', 'health_insights', 'activities'],
+  additionalProperties: false,
+};
 
 async function recommendOutfit(opts) {
   const { candidates, weather, activity, date } = opts;
@@ -87,6 +145,7 @@ async function recommendOutfit(opts) {
   const text = await askClaude({
     effort: 'medium',
     content: `${context}\n\nCandidates:\n${parts.join('\n')}\n\n${SCHEMA}`,
+    schema: RESPONSE_SCHEMA,
   });
 
   const jsonStr = text.replace(/^```json?\s*|\s*```$/g, '').trim();
@@ -153,7 +212,8 @@ function enforceRequiredSlots(outfit, candidates, weather) {
     }
   }
 
-  // top_outer — optional, validate only if LLM included it
+  // top_outer — optional, validate only if LLM included it (null means none)
+  if (!normalized.top_outer) delete normalized.top_outer;
   if (normalized.top_outer) {
     const outerCandidates = candidates?.top_outer || [];
     const selectedId = normalized.top_outer?.item_id ?? null;
