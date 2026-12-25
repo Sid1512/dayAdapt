@@ -21,7 +21,7 @@ const HOME_STATE_KEY = "dayadapt_home_state_v1";
 const MANUAL_PICKS_KEY = "dayadapt_manual_picks_v1";
 
 export default function Home() {
-  const { user, weather, wardrobe, location, locationName, isDemo, refreshWardrobe } = useApp();
+  const { user, weather, wardrobe, location, place, isDemo, refreshWardrobe } = useApp();
   const { isDark } = useTheme();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -520,9 +520,12 @@ export default function Home() {
       {/* Weather Card */}
       {current && weatherDesc && (
         <div className={`${card} backdrop-blur-md border rounded-3xl p-5 mb-4`}>
-          <div className="flex items-center gap-1 mb-3">
+          <div className="flex items-start gap-1 mb-3">
             <span className="text-sm">📍</span>
-            <p className={`${textMuted} text-sm`}>{locationName || "Detecting location..."}</p>
+            <div>
+              <p className={`${textMuted} text-sm`}>{place?.city || "Detecting location..."}</p>
+              {place?.detail && <p className={`${textFaint} text-xs`}>{place.detail}</p>}
+            </div>
           </div>
           <div className="flex justify-between items-center">
             <div>

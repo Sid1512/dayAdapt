@@ -49,7 +49,7 @@ If filtering leaves fewer than 3 candidates in a slot, the filter is dropped and
 |---|---|
 | Vision + Reasoning | Claude Haiku 5.5 by default (Anthropic; set `ANTHROPIC_MODEL` to change) |
 | Weather & Air Quality | Open-Meteo (free, no API key) |
-| Geocoding | Nominatim / OpenStreetMap |
+| Geocoding | Nominatim / OpenStreetMap (area), BigDataCloud (city) |
 | Pre-filter Engine | Custom algorithmic layer (Node.js) |
 | Database / Auth / Storage | Supabase (PostgreSQL + RLS + Storage) |
 | Backend | Node.js + Express |

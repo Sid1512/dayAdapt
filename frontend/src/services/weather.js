@@ -90,24 +90,35 @@ export function locationDate(currentTime, timezone) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-export async function reverseGeocode(lat, lon) {
+async function fetchJson(url) {
   try {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&accept-language=en`
-    );
-    const data = await res.json();
-    return (
-      data.address?.city ||
-      data.address?.town ||
-      data.address?.village ||
-      data.address?.suburb ||
-      data.address?.county ||
-      data.address?.state_district ||
-      data.address?.state ||
-      data.address?.country ||
-      "Unknown Location"
-    );
+    const res = await fetch(url);
+    return res.ok ? await res.json() : null;
   } catch {
-    return "Unknown Location";
+    return null;
   }
+}
+
+const overlaps = (a, b) => Boolean(a && b && (a.includes(b) || b.includes(a)));
+
+/**
+ * { city, detail } for the weather card, e.g. { city: "Tokyo", detail: "Izumi, Suginami" }.
+ * Nominatim gives the fine detail but no reliable city (Tokyo comes back as a ward), so
+ * BigDataCloud supplies the city. Its free client API may only be used with the device's
+ * real location, so the fallback city skips it.
+ */
+export async function reverseGeocode(lat, lon, fromDevice) {
+  const [nomi, bdc] = await Promise.all([
+    fetchJson(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&accept-language=en`),
+    fromDevice
+      ? fetchJson(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`)
+      : null,
+  ]);
+  const a = nomi?.address || {};
+  const city = bdc?.city || a.city || a.town || a.village || a.municipality || a.county || a.state || a.country || "Unknown location";
+  const parts = [];
+  for (const part of [a.quarter || a.suburb || a.neighbourhood || a.road, a.city]) {
+    if (part && !overlaps(part, city) && !parts.some((p) => overlaps(p, part))) parts.push(part);
+  }
+  return { city, detail: parts.join(", ") || null };
 }

@@ -12,7 +12,7 @@ export function AppProvider({ children }) {
   const [wardrobe, setWardrobe] = useState([]);
   const [loading, setLoading] = useState(true);
   const [location, setLocation] = useState(null);
-  const [locationName, setLocationName] = useState(null);
+  const [place, setPlace] = useState(null);
 
   useEffect(() => {
     initialize();
@@ -51,14 +51,14 @@ export function AppProvider({ children }) {
     }
   }
 
-  async function fetchWeatherForCoords(lat, lon) {
+  async function fetchWeatherForCoords(lat, lon, fromDevice) {
     // Fetch weather first so we have current.time in the location's timezone,
     // then pass it to getAirQuality so it matches the correct hourly AQI slot.
     const weatherData = await getWeather(lat, lon);
     const currentTime = weatherData?.current?.time ?? null;
     const [environmental, name] = await Promise.all([
       getAirQuality(lat, lon, currentTime),
-      reverseGeocode(lat, lon),
+      reverseGeocode(lat, lon, fromDevice),
     ]);
     return { weatherData, environmental, name };
   }
@@ -67,18 +67,18 @@ export function AppProvider({ children }) {
     try {
       const loc = await getUserLocation();
       setLocation(loc);
-      const { weatherData, environmental, name } = await fetchWeatherForCoords(loc.lat, loc.lon);
+      const { weatherData, environmental, name } = await fetchWeatherForCoords(loc.lat, loc.lon, true);
       setWeather({ ...weatherData, environmental });
-      setLocationName(name);
+      setPlace(name);
     } catch {
       // Location denied, unavailable or unanswered: show a real, familiar city.
       const [fallbackLat, fallbackLon] = [40.7128, -74.006]; // New York
       // Set before weather: Home asks for a recommendation as soon as weather arrives.
       setLocation({ lat: fallbackLat, lon: fallbackLon });
 
-      const { weatherData, environmental, name } = await fetchWeatherForCoords(fallbackLat, fallbackLon);
+      const { weatherData, environmental, name } = await fetchWeatherForCoords(fallbackLat, fallbackLon, false);
       setWeather({ ...weatherData, environmental });
-      setLocationName(name);
+      setPlace(name);
     }
   }
 
@@ -127,7 +127,7 @@ export function AppProvider({ children }) {
         setWardrobe,
         loading,
         location,
-        locationName,
+        place,
         refreshWardrobe,
         refreshUser,
         handleLogout,

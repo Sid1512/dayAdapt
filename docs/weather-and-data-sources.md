@@ -2,7 +2,7 @@
 
 ## 1. Data Sources
 
-We use **Open-Meteo** (free, no API key) with two endpoints, and **Nominatim** for reverse geocoding.
+We use **Open-Meteo** (free, no API key) with two endpoints, and **Nominatim** plus **BigDataCloud** (free client-side API) for reverse geocoding.
 
 | Metric | Source | Field | Notes |
 |---|---|---|---|
@@ -15,7 +15,8 @@ We use **Open-Meteo** (free, no API key) with two endpoints, and **Nominatim** f
 | Rain probability | Open-Meteo Weather | `precipitation_probability` | Hourly, next 8hrs |
 | AQI | Open-Meteo Air Quality | `us_aqi` | Separate endpoint, same lat/lon |
 | Pollen | Open-Meteo Air Quality | `pollen_grass`, `pollen_tree`, `pollen_weed` | Best coverage in Europe |
-| Location name | Nominatim | `address.city` / `town` / `village` | Reverse geocode from lat/lon |
+| City | BigDataCloud | `city` | Only with the device's real location (their free API's terms); the New York fallback uses Nominatim's `address.city` |
+| Area (sub-line) | Nominatim | `address.quarter` / `suburb` / `neighbourhood` / `road`, plus `address.city` when it's a ward | Reverse geocode from lat/lon, `accept-language=en` |
 
 ---
 
