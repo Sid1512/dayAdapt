@@ -1,7 +1,7 @@
 const Anthropic = require('@anthropic-ai/sdk').default;
 
-// Override with ANTHROPIC_MODEL (e.g. claude-sonnet-5-6 or claude-haiku-5-5 to cut cost).
-const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL || 'claude-opus-5-6';
+// Override with ANTHROPIC_MODEL (e.g. claude-sonnet-5-6 for harder reasoning).
+const CLAUDE_MODEL = process.env.ANTHROPIC_MODEL || 'claude-haiku-5-5';
 
 let client = null;
 
@@ -17,15 +17,12 @@ function getAnthropic() {
  * Send one Messages request and return the reply's text.
  * Thinking is always on for current models and its tokens count toward
  * max_tokens, so the cap is generous; `effort` controls how hard it thinks.
- * If the model declines on safety grounds, the API retries on a fallback model.
  */
 async function askClaude({ content, effort = 'medium' }) {
   const response = await getAnthropic().beta.messages.create({
     model: CLAUDE_MODEL,
     max_tokens: 16000,
     output_config: { effort },
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
     messages: [{ role: 'user', content }],
   });
 
