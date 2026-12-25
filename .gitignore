@@ -18,3 +18,5 @@ node_modules/
 # Build output
 dist/
 build/
+# Demo wardrobe photos stay local (used by: npm run seed:demo -- --images ../demo-images)
+demo-images/
