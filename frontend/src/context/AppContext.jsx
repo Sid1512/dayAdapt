@@ -36,10 +36,11 @@ export function AppProvider({ children }) {
 
   async function fetchUserAndWardrobe() {
     try {
-      const profile = await getProfile();
-      setUser(profile);
-      const wardrobeData = await getWardrobe();
+      // Set both together: Home asks Claude for an outfit as soon as a user exists,
+      // so a user without the wardrobe yet would cost a second, wasted call.
+      const [profile, wardrobeData] = await Promise.all([getProfile(), getWardrobe()]);
       setWardrobe(wardrobeData.items || []);
+      setUser(profile);
     } catch (err) {
       console.error("Failed to load user/wardrobe:", err);
       // If profile fetch fails with 401, user is not authenticated
@@ -102,8 +103,7 @@ export function AppProvider({ children }) {
   async function startDemo() {
     logout();
     await loginDemo();
-    const profile = await getProfile();
-    const wardrobeData = await getWardrobe();
+    const [profile, wardrobeData] = await Promise.all([getProfile(), getWardrobe()]);
     setWardrobe(wardrobeData.items || []);
     setUser(profile);
   }

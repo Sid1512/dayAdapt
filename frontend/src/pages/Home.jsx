@@ -21,7 +21,7 @@ const HOME_STATE_KEY = "dayadapt_home_state_v1";
 const MANUAL_PICKS_KEY = "dayadapt_manual_picks_v1";
 
 export default function Home() {
-  const { user, weather, wardrobe, location, locationName, isDemo } = useApp();
+  const { user, weather, wardrobe, location, locationName, isDemo, refreshWardrobe } = useApp();
   const { isDark } = useTheme();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -65,8 +65,7 @@ export default function Home() {
           waterproof: tags?.waterproof ?? null,
           occasion: Array.isArray(tags?.occasion) ? [...tags.occasion].sort() : [],
           color: tags?.color ?? "",
-          last_worn_date: item?.last_worn_date || null,
-          times_worn_last_30_days: item?.times_worn_last_30_days ?? null,
+          // Wear counts left out on purpose: logging today's outfit shouldn't trigger a new Claude call.
         });
       })
       .sort()
@@ -326,6 +325,7 @@ export default function Home() {
         timezone: weather?.timezone,
       });
       setWearLogged(true);
+      refreshWardrobe(); // wear counts changed
       setFeedback({
         type: "success",
         message: `Outfit logged (${result?.items_logged || uniqueItemIds.length} items).`,

@@ -222,7 +222,7 @@ export default function Wardrobe() {
             </div>
             <div className={`${card} border rounded-2xl p-3 text-center`}>
               <p className="text-blue-400 text-2xl font-bold">
-                {wardrobe.filter((i) => !i.last_worn_date).length}
+                {wardrobe.filter((i) => (i.times_worn_last_30_days ?? 0) === 0).length}
               </p>
               <p className={`${textFaint} text-xs`}>Unworn</p>
             </div>
